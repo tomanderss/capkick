@@ -81,7 +81,7 @@ export function powerColor(p) {
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
-    this.kits = []; this.parts = []; this.trail = []; this.shake = 0; this.time = 0;
+    this.kits = []; this.parts = []; this.trail = []; this.back = new Map(); this.shake = 0; this.time = 0;
     this.spots = SPOTS.map((p) => [...p]); this.last = null;
     this.view = { s: 1, ox: 0, oy: 0, dpr: 1 };
   }
@@ -133,6 +133,7 @@ export class Renderer {
         this.burst(e.x, e.y, [C.line], Math.min(7, Math.round(e.v / 240)), e.v * 0.28);
         this.shake = Math.max(this.shake, Math.min(5, e.v / 420));
       }
+      if (e.type === 'back') { this.back.set(e.id, { x: e.x0, y: e.y0, t: 0 }); this.burst(e.x0, e.y0, [this.kits[e.side].base, C.line], 10, 420); }
       if (e.type === 'goal') {
         const k = this.kits[e.side];
         this.burst(e.x, e.y, [k.base, k.ink, k.rim, C.lemon], 90, 1150);
@@ -161,10 +162,17 @@ export class Renderer {
       return o ? { b, x: o.x + (b.x - o.x) * k, y: o.y + (b.y - o.y) * k, a: o.a + (b.a - o.a) * k } : { b, x: b.x, y: b.y, a: b.a };
     });
     const ball = pos[0];
+    for (const p of pos) {                                    // aus dem Tor zurück aufs Feld: dort verschwinden, hier auftauchen
+      const q = this.back.get(p.b.id); p.k = 1;
+      if (!q) continue;
+      q.t += dt;
+      if (q.t >= 0.5 || reduced()) { this.back.delete(p.b.id); continue; }
+      if (q.t < 0.16) { p.x = q.x; p.y = q.y; p.k = 1 - q.t / 0.16; } else { const u = (q.t - 0.16) / 0.34 - 1; p.k = Math.max(0, 1 + 2.4 * u * u * u + 1.4 * u * u); p.ring = 1 + u; }
+    }
 
     // Schatten zuerst, damit keiner auf einem Korken liegt
     ctx.fillStyle = C.shadow;
-    for (const p of pos) { ctx.beginPath(); ctx.arc(p.x + p.b.r * 0.1, p.y + p.b.r * 0.2, p.b.r * 0.99, 0, TAU); ctx.fill(); }
+    for (const p of pos) { ctx.beginPath(); ctx.arc(p.x + p.b.r * 0.1, p.y + p.b.r * 0.2, p.b.r * 0.99 * p.k, 0, TAU); ctx.fill(); }
 
     if (glow >= 0) {
       const t = reduced() ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 4.2);
@@ -188,11 +196,12 @@ export class Renderer {
     const size = R_DISC * 2.1;
     for (const p of pos) {
       if (p.b.side < 0) continue;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      if (p.ring) { ctx.strokeStyle = C.line; ctx.lineWidth = 5; ctx.globalAlpha = 1 - p.ring; ctx.beginPath(); ctx.arc(p.x, p.y, R_DISC * (0.7 + p.ring), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.scale(p.k, p.k);
       ctx.drawImage(this.sprites[p.b.side], -size / 2, -size / 2, size, size);
       ctx.restore();
       ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';   // Licht dreht nicht mit
-      ctx.beginPath(); ctx.arc(p.x, p.y, R_DISC * 0.845, Math.PI * 1.12, Math.PI * 1.38); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, R_DISC * 0.845 * p.k, Math.PI * 1.12, Math.PI * 1.38); ctx.stroke();
     }
     this.drawBall(ball);
     if (aim) this.drawAim(pos.find((p) => p.b.id === aim.id), aim, 'over');
@@ -252,5 +261,5 @@ export class Renderer {
     ctx.restore();
   }
 
-  clearFx() { this.parts = []; this.trail = []; this.shake = 0; this.last = null; }
+  clearFx() { this.parts = []; this.trail = []; this.back.clear(); this.shake = 0; this.last = null; }
 }

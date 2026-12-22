@@ -1,6 +1,7 @@
 // league.js — Ligen, Einsätze, Aufstieg und Kontostand (reine Logik, kein DOM).
 // Kronkorken sind BigInt: die Einsätze wachsen ohne Ende, gewöhnliche Zahlen würden ab Liga 45 ungenau.
 import { FORMATIONS, TEAMS } from './config.js';
+import { W, H, R_DISC } from './physics.js';
 
 export const STREAK = 3, WINS = 6, LAST = 10;             // Aufstieg: 3 Siege in Folge oder 6 aus 10
 export const FORM_FROM = 3;                               // ab dieser Liga zählt auch die Form, davor nur die Kronkorken
@@ -12,19 +13,39 @@ export const stakeOf = (n) => (n <= 1 ? 0n : [5n, 10n, 25n][(n - 2) % 3] * 10n *
 export const reserveOf = (n) => (n <= 2 ? stakeOf(n) : 2n * stakeOf(n));
 export const prizeOf = (n) => stakeOf(n) || 1n;           // Reingewinn bei Sieg; Liga 1 kostet nichts und bringt 1
 
-// Können des Bots 0..1: gleichmäßig bis Liga 50, danach nähert es sich langsam dem Maximum.
-export const skillOf = (n) => (n <= 50 ? ((n - 1) / 49) * 0.92 : 1 - 0.08 * Math.exp(-(n - 50) / 25));
+// Können des Bots 0..1: sanfter Anfang, bis Liga 50 immer etwas mehr, danach nähert es sich langsam dem Maximum.
+export const skillOf = (n) => (n <= 50 ? ((n - 1) / 49) ** 1.2 * 0.92 : 1 - 0.08 * Math.exp(-(n - 50) / 25));
+
+// Nötige Tore: erst 2, dann 3, später 4.
+export const goalsOf = (n) => (n <= 10 ? 2 : n <= 25 ? 3 : 4);
+export const ruleOf = (n) => `g${goalsOf(n)}`;
 
 export const PLACES = ['kitchen', 'yard', 'pub', 'village', 'club', 'town', 'arena', 'stadium', 'world', 'summit', 'space'];
 export const placeOf = (n) => PLACES[Math.min(PLACES.length - 1, Math.floor((n - 1) / 5))];
+
+// Aufstellung des Bots: eine der Formationen, jeder Korken etwas verschoben, manchmal einer ganz woanders.
+export function drawForm(rng = Math.random) {
+  const pos = FORMATIONS[Math.floor(rng() * FORMATIONS.length)].pos.map((p) => [...p]), rover = rng() < 0.4 ? 1 + Math.floor(rng() * 4) : 0;
+  const ok = (x, y, i) => x > 0.07 && x < 0.93 && y > 0.075 && y < 0.93
+    && Math.sqrt(((x - 0.5) * W) ** 2 + (((1 - y) * H) / 2) ** 2) > 112 + R_DISC
+    && pos.every(([a, b], j) => j === i || Math.sqrt(((x - a) * W) ** 2 + (((y - b) * H) / 2) ** 2) > 2 * R_DISC + 8);
+  pos.forEach(([x, y], i) => {
+    const dx = i ? 0.08 : 0.05, dy = i ? 0.1 : 0.03;                      // der Torwart bleibt vor dem Tor
+    for (let k = 0; k < 12; k++) {
+      const far = i && i === rover, a = far ? rng() : x + (rng() * 2 - 1) * dx, b = far ? 0.2 + rng() * 0.7 : y + (rng() * 2 - 1) * dy;
+      if (ok(a, b, i)) { pos[i] = [a, b]; return; }
+    }
+  });
+  return pos;
+}
 
 // Gegner dieser Partie: Team, Formation und Tagesform wechseln jedes Mal.
 export function drawOpponent(n, myTeam, rng = Math.random) {
   const teams = TEAMS.filter((t) => t.id !== myTeam);
   return {
     team: teams[Math.floor(rng() * teams.length)].id,
-    form: FORMATIONS[Math.floor(rng() * FORMATIONS.length)].id,
-    skill: Math.max(0, Math.min(1, skillOf(n) + (rng() - 0.5) * 0.07)),
+    form: drawForm(rng),
+    skill: Math.max(0, Math.min(1, skillOf(n) + (rng() - 0.5) * Math.min(0.07, 0.01 * n))),
   };
 }
 

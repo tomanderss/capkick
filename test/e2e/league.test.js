@@ -56,3 +56,22 @@ test('zu zweit kostet nichts und lässt die Ligen in Ruhe', async () => {
   await match(p, (m) => { m.score[0] = 1; }); await openGoal(p, 0); await pull(p, 1, 0, 150); await p.waitForSelector('.result');
   const c = await career(p); assert.deepEqual([c.caps, c.games], ['60', 0]);
 });
+
+test('höhere Liga: 3 Tore, der Bot steht nach jedem Tor anders', async () => {
+  const p = await app.open({ career: { caps: '99999', max: 12 } });
+  await p.click('[data-do=ladder]'); assert.match(await p.textContent('.rung[data-v="12"]'), /Eckkneipe · 3 Tore/); assert.match(await p.textContent('.rung[data-v="10"]'), /2 Tore/);
+  await p.click('.rung[data-v="12"]'); await p.click('.start'); await p.waitForFunction(() => window.__ck.g?.wait <= 0);
+  const spots = () => match(p, (m) => m.world.bodies.slice(6).map((b) => [b.x, b.y]).join());
+  const a = await spots(); await openGoal(p, 0); await pull(p, 1, 0, 150);
+  await p.waitForFunction(() => window.__ck.g.m.score[0] === 1 && window.__ck.g.m.phase === 'aim' && window.__ck.g.wait <= 0);
+  assert.notEqual(await spots(), a); assert.deepEqual(p.errors, []);
+});
+
+test('Korken im Tor kommt sofort zurück aufs Feld', async () => {
+  const p = await app.open({ career: { caps: '0', max: 1 } }); await begin(p);
+  await match(p, (m) => { const d = m.world.bodies[1]; m.world.bodies.slice(6).forEach((b, i) => { b.x = 40; b.y = 200 + i * 80; }); d.x = 280; d.y = 70; });
+  await pull(p, 1, 0, 60);
+  await p.waitForFunction(() => window.__ck.g.m.turn === 1);
+  const d = await match(p, (m) => m.world.bodies[1]); assert.ok(d.y > 200 && d.x < 240, `${d.x}/${d.y}`);
+  assert.deepEqual(p.errors, []);
+});

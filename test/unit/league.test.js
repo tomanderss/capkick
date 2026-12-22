@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent } from '../../js/league.js';
+import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent, drawForm, goalsOf, ruleOf } from '../../js/league.js';
 import { TEXT } from '../../js/i18n.js';
+import { kickoffBodies } from '../../js/match.js';
+import { ruleById } from '../../js/config.js';
+import { mulberry32 } from '../../js/bot.js';
 
 const play = (c, n, won) => { assert.ok(enter(c, n, {}), `Liga ${n}`); return settle(c, won); };
 
@@ -13,8 +16,8 @@ test('Einsätze: 0, 5, 10, 25, 50 … immer das 2- bis 2,5-Fache, ohne Ende und 
 
 test('Bot wird mit jeder Liga stärker, nie sprunghaft, und erreicht das Maximum nie', () => {
   assert.equal(skillOf(1), 0);
-  for (let n = 1; n < 300; n++) { const d = skillOf(n + 1) - skillOf(n); assert.ok(d > 0 && d < 0.02, `Liga ${n}: ${d}`); }
-  assert.ok(skillOf(25) < 0.5 && skillOf(50) > 0.9 && skillOf(300) < 1);
+  for (let n = 1; n < 300; n++) { const d = skillOf(n + 1) - skillOf(n); assert.ok(d > 0 && d < 0.025, `Liga ${n}: ${d}`); }
+  assert.ok(skillOf(5) < 0.06 && skillOf(25) < 0.45 && skillOf(50) > 0.9 && skillOf(300) < 1);
 });
 
 test('Liga 1 kostet nichts und bringt 1, ab Liga 2 geht es um den Einsatz', () => {
@@ -75,8 +78,22 @@ test('Zahlen sind lesbar und werden nie aufgerundet', () => {
 
 test('Gegner wechseln, sehen nie aus wie man selbst, jeder Ort hat einen Namen', () => {
   const seen = new Set();
-  for (let i = 0; i < 80; i++) { const o = drawOpponent(20, 'crown'); assert.notEqual(o.team, 'crown'); assert.ok(Math.abs(o.skill - skillOf(20)) <= 0.036); seen.add(o.team + o.form); }
-  assert.ok(seen.size > 20);
+  for (let i = 0; i < 80; i++) { const o = drawOpponent(20, 'crown'); assert.notEqual(o.team, 'crown'); assert.ok(Math.abs(o.skill - skillOf(20)) <= 0.036); seen.add(o.form.join()); }
+  assert.equal(seen.size, 80, 'nie zweimal dieselbe Aufstellung');
   for (const p of PLACES) for (const l of Object.keys(TEXT)) assert.ok(TEXT[l][p], `${p} ${l}`);
   assert.equal(placeOf(1), PLACES[0]); assert.equal(placeOf(9999), PLACES.at(-1));
+});
+
+test('nötige Tore steigen mit der Liga: 2, 3, 4', () => {
+  assert.deepEqual([1, 10, 11, 25, 26, 400].map(goalsOf), [2, 2, 3, 3, 4, 4]);
+  for (let n = 1; n < 60; n++) assert.equal(ruleById(ruleOf(n)).target, goalsOf(n));
+});
+
+test('zufällige Aufstellungen: eigene Hälfte, Torwart hinten, frei vom Mittelkreis, nichts überlappt', () => {
+  for (let s = 0; s < 400; s++) {
+    const b = kickoffBodies(['diamond', drawForm(mulberry32(s))]);
+    assert.equal(b.length, 11); assert.ok(b[6].y < 90 && Math.abs(b[6].x - 350) < 40, 'Torwart');
+    for (const o of b.slice(6)) { assert.ok(o.y >= 36 && o.y < 550 - 36 && o.x >= 36 && o.x <= 664, `${s}: ${o.x}/${o.y}`); assert.ok(Math.hypot(o.x - 350, o.y - 550) >= 147, `${s} Mittelkreis`); }
+    for (let i = 0; i < 11; i++) for (let j = i + 1; j < 11; j++) assert.ok(Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) > b[i].r + b[j].r, `${s}: ${i}/${j}`);
+  }
 });

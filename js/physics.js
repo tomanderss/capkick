@@ -216,6 +216,26 @@ function separate(bodies) {
   }
 }
 
+// Liegt ein Korken auf oder hinter der Torlinie, kommt er zurück aufs Feld, damit er das Tor nicht zustellt:
+// auf die dritte Rasenbahn vor diesem Tor, seitlich dort, wo er im Tor lag (links bleibt links, etwas gespreizt).
+export const BACK_Y = H * 0.25, BACK_SPREAD = 2.2;
+export function clearGoals(world, events = []) {
+  for (const b of world.bodies) {
+    if (b.side < 0 || (b.y >= b.r - 1 && b.y <= H - b.r + 1)) continue;
+    const x0 = b.x, y0 = b.y, tx = W / 2 + (b.x - W / 2) * BACK_SPREAD, ty = b.y < H / 2 ? BACK_Y : H - BACK_Y;
+    let best = Infinity;
+    for (let i = -14; i <= 14; i++) for (let j = -8; j <= 8; j++) {       // nächster freier Platz
+      const x = tx + i * 22, y = ty + j * 22, d = (x - tx) * (x - tx) + (y - ty) * (y - ty);
+      if (d >= best || x < b.r || x > W - b.r) continue;
+      if (world.bodies.some((o) => o !== b && (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < (o.r + b.r + 3) * (o.r + b.r + 3))) continue;
+      best = d; b.x = x; b.y = y;
+    }
+    b.vx = 0; b.vy = 0; b.w = 0;
+    events.push({ type: 'back', id: b.id, side: b.side, x0, y0, x: b.x, y: b.y });
+  }
+  return events;
+}
+
 const wallHit = { hit: false, t: 0, nx: 0, ny: 0, net: false, post: false };
 
 // Ein Zeitschritt. `events` sammelt Stöße (für Ton, Funken, Statistik).

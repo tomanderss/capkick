@@ -1,5 +1,5 @@
 // sw.js — App liegt komplett im Cache und läuft offline. VERSION bei jedem Release erhöhen.
-const VERSION = 'capkick-0.2.0';
+const VERSION = 'capkick-0.3.0';
 const ASSETS = [
   './', 'index.html', 'manifest.json', 'css/styles.css', 'fonts/archivo.woff2',
   'js/app.js', 'js/art.js', 'js/audio.js', 'js/bot.js', 'js/config.js', 'js/i18n.js',
