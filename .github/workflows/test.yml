@@ -1,0 +1,20 @@
+name: Tests
+on: pull_request
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm run test:unit
+  e2e:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble   # gleiche Version wie in package.json
+    env: { HOME: /root }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run test:e2e
