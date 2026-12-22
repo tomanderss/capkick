@@ -32,11 +32,12 @@ test('auch der schwächste Bot will zum Ball und spielt nicht sinnlos', () => {
   assert.ok(near >= 36, `trifft den Ball nur ${near}/60`);
 });
 
-test('kein Zug wiederholt sich, auch nicht beim stärksten Bot', () => {
+test('aus derselben Lage zieht der Bot jedes Mal anders, auch der stärkste', () => {
   for (const skill of [0, 0.5, 1]) {
-    const m = createMatch({ rule: { type: 'goals', target: 1 } }), seen = new Set();
-    for (let i = 0; i < 10; i++) { const c = chooseShot(m.world, 0, brainFor(skill)); seen.add(`${c.id} ${c.vx} ${c.vy}`); }
-    assert.equal(seen.size, 10, `Können ${skill}`);
+    const m = createMatch({ rule: { type: 'goals', target: 1 } }), rng = mulberry32(5), shots = new Set(), used = {};
+    for (let i = 0; i < 30; i++) { const c = chooseShot(m.world, 0, brainFor(skill, rng), rng); shots.add(`${c.id} ${c.vx} ${c.vy}`); used[c.id] = (used[c.id] || 0) + 1; }
+    assert.ok(shots.size >= 29, `Können ${skill}: nur ${shots.size} verschiedene Schüsse`);
+    assert.ok(Object.keys(used).length >= 2 && Math.max(...Object.values(used)) <= 26, `Können ${skill}: immer derselbe Korken ${JSON.stringify(used)}`);
   }
 });
 

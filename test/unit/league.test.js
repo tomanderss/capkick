@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, canPlay, bestPlayable, enter, settle, streak, winsIn, formatCaps, drawOpponent } from '../../js/league.js';
+import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent } from '../../js/league.js';
 import { TEXT } from '../../js/i18n.js';
 
 const play = (c, n, won) => { assert.ok(enter(c, n, {}), `Liga ${n}`); return settle(c, won); };
 
-test('Einsätze: 0, 5, 50, dann immer weiter nach oben, ohne Ende und ohne Rundungsfehler', () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => Number(stakeOf(n))), [0, 5, 50, 200, 500, 1000, 2500, 5000, 10000, 25000]);
-  for (let n = 2; n < 400; n++) { const a = stakeOf(n), b = stakeOf(n + 1); assert.ok(b >= a * 2n && b <= a * 10n, `Liga ${n}`); }
-  assert.equal(prizeOf(1), 1n); assert.equal(prizeOf(3), 50n);
+test('Einsätze: 0, 5, 10, 25, 50 … immer das 2- bis 2,5-Fache, ohne Ende und ohne Rundungsfehler', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => Number(stakeOf(n))), [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500]);
+  for (let n = 2; n < 400; n++) { const a = stakeOf(n), b = stakeOf(n + 1); assert.ok(b >= a * 2n && 2n * b <= a * 5n, `Liga ${n}`); }
+  assert.equal(prizeOf(1), 1n); assert.equal(prizeOf(3), 10n);
 });
 
 test('Bot wird mit jeder Liga stärker, nie sprunghaft, und erreicht das Maximum nie', () => {
@@ -25,15 +25,15 @@ test('Liga 1 kostet nichts und bringt 1, ab Liga 2 geht es um den Einsatz', () =
   assert.equal(play(c, 2, true).delta, 5n); assert.equal(c.caps, 10n);
   assert.equal(play(c, 2, false).delta, -5n); assert.equal(c.caps, 5n);
   assert.equal(play(c, 2, false).delta, -5n); assert.equal(c.caps, 0n);
-  assert.equal(c.max, 2, 'freie Ligen bleiben frei'); assert.ok(!canPlay(c, 2)); assert.equal(bestPlayable(c), 1);
+  assert.equal(c.max, 2, 'freie Ligen bleiben frei'); assert.ok(!canPlay(c, 2)); assert.equal(suggest(c), 1);
 });
 
 test('Einsatz ist ab dem Anstoß weg, eine Partie wird nur einmal abgerechnet', () => {
-  const c = { ...newCareer(), caps: 60n, max: 3 };
-  assert.ok(enter(c, 3, {})); assert.equal(c.caps, 10n);
+  const c = { ...newCareer(), caps: 60n, max: 5 };
+  assert.ok(enter(c, 5, {})); assert.equal(c.caps, 10n);
   assert.ok(!enter(c, 2, {}), 'keine zweite Partie nebenher');
   settle(c, true); assert.equal(c.caps, 110n); assert.equal(settle(c, true), null); assert.equal(c.caps, 110n);
-  assert.ok(!enter(c, 4, {}), 'gesperrte Liga');
+  assert.ok(!enter(c, 6, {}), 'gesperrte Liga');
 });
 
 test('Aufstieg ab Liga 3 braucht Form und Kronkorken', () => {
@@ -44,18 +44,27 @@ test('Aufstieg ab Liga 3 braucht Form und Kronkorken', () => {
   for (const w of [1, 0, 1, 1, 0, 1, 0, 1]) play(c, 4, !!w);
   assert.equal(c.max, 4); assert.equal(winsIn(c), 5);
   play(c, 4, false); assert.equal(play(c, 4, true).up, 5, '6 aus 10 reicht auch ohne Serie');
-  const poor = { ...newCareer(), caps: 50n, max: 3 };
+  const poor = { ...newCareer(), caps: 10n, max: 3 };
   for (let i = 0; i < 2; i++) play(poor, 3, true);
-  poor.caps = 60n; play(poor, 3, true); assert.ok(poor.ready); assert.equal(poor.max, 3);
+  poor.caps = 20n; play(poor, 3, true); assert.ok(poor.ready); assert.equal(poor.max, 3);
   play(poor, 3, false); assert.ok(poor.ready, 'geschaffte Form verfällt nicht');
-  poor.caps = 199n; assert.equal(play(poor, 1, true).up, 4, 'steigt auf, sobald die Kronkorken reichen');
+  poor.caps = 49n; assert.equal(play(poor, 1, true).up, 4, 'steigt auf, sobald die Kronkorken reichen');
+});
+
+test('ein Aufstieg wirft niemanden mit einer Niederlage auf null zurück', () => {
+  for (let n = 3; n < 120; n++) {
+    const c = { ...newCareer(), caps: reserveOf(n) - 1n, max: n - 1, ready: true };
+    play(c, 1, false); assert.equal(c.max, n - 1, `Liga ${n} zu früh frei`);
+    assert.equal(play(c, 1, true).up, n); assert.equal(suggest(c), n);
+    play(c, n, false); assert.ok(c.caps >= stakeOf(n)); assert.ok(suggest(c) < n && suggest(c) >= n - 2, 'danach wird eine leichtere Liga vorgeschlagen');
+  }
 });
 
 test('Speichern und Laden, kaputte Daten schaden nicht', () => {
-  const c = { ...newCareer(), caps: 123456789012345678901n, max: 51, sel: 50, form: 'WL' };
+  const c = { ...newCareer(), caps: 123456789012345678901n, max: 51, form: 'WL' };
   assert.deepEqual(parseCareer(dumpCareer(c)), c);
   for (const bad of [null, '', '{', '[]', '{"caps":-3,"max":"x","form":5}', '{"caps":"1e9"}']) assert.deepEqual(parseCareer(bad), newCareer());
-  assert.equal(parseCareer({ caps: '10', max: 3, open: { n: 3 } }).caps, 60n, 'unlesbare Partie: Einsatz zurück');
+  assert.equal(parseCareer({ caps: '10', max: 3, open: { n: 3 } }).caps, 20n, 'unlesbare Partie: Einsatz zurück');
 });
 
 test('Zahlen sind lesbar und werden nie aufgerundet', () => {

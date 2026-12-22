@@ -5,13 +5,11 @@ import { FORMATIONS, TEAMS } from './config.js';
 export const STREAK = 3, WINS = 6, LAST = 10;             // Aufstieg: 3 Siege in Folge oder 6 aus 10
 export const FORM_FROM = 3;                               // ab dieser Liga zählt auch die Form, davor nur die Kronkorken
 
-// Einsatz: 0, 5, 50, 200, 500, dann 1.000, 2.500, 5.000, 10.000 … ohne Ende.
-// Die Abstände werden kleiner, weil Siege mit jedem stärkeren Bot schwerer fallen.
-export function stakeOf(n) {
-  if (n <= 5) return [0n, 0n, 5n, 50n, 200n, 500n][Math.max(1, n)];
-  const k = n - 6;
-  return [100n, 250n, 500n][k % 3] * 10n ** BigInt(1 + Math.floor(k / 3));
-}
+// Einsatz: 0, 5, 10, 25, 50, 100, 250, 500, 1.000 … ohne Ende, immer das 2- bis 2,5-Fache.
+export const stakeOf = (n) => (n <= 1 ? 0n : [5n, 10n, 25n][(n - 2) % 3] * 10n ** BigInt(Math.floor((n - 2) / 3)));
+// So viel braucht man für den Aufstieg: den doppelten Einsatz. Eine Niederlage in der neuen Liga wirft einen
+// damit nie auf null zurück. Nur in Liga 2 genügt der einfache, sonst dauert der Anfang zu lange.
+export const reserveOf = (n) => (n <= 2 ? stakeOf(n) : 2n * stakeOf(n));
 export const prizeOf = (n) => stakeOf(n) || 1n;           // Reingewinn bei Sieg; Liga 1 kostet nichts und bringt 1
 
 // Können des Bots 0..1: gleichmäßig bis Liga 50, danach nähert es sich langsam dem Maximum.
@@ -30,9 +28,9 @@ export function drawOpponent(n, myTeam, rng = Math.random) {
   };
 }
 
-// caps = Kronkorken, max = höchste freie Liga, sel = gewählte Liga, form = letzte Partien in Liga `max` (W/L),
+// caps = Kronkorken, max = höchste freie Liga, form = letzte Partien in Liga `max` (W/L),
 // ready = Form für den Aufstieg ist geschafft (verfällt nicht), open = laufende Partie mit schon bezahltem Einsatz.
-export const newCareer = () => ({ caps: 0n, max: 1, sel: 1, form: '', ready: false, games: 0, wins: 0, open: null });
+export const newCareer = () => ({ caps: 0n, max: 1, form: '', ready: false, games: 0, wins: 0, open: null });
 
 export function parseCareer(raw) {
   const c = newCareer();
@@ -40,7 +38,7 @@ export function parseCareer(raw) {
   if (!o || typeof o !== 'object') return c;
   const int = (v, min) => (Number.isInteger(v) && v >= min ? v : min);
   if (/^\d+$/.test(String(o.caps))) c.caps = BigInt(o.caps);
-  c.max = int(o.max, 1); c.sel = Math.min(int(o.sel, 1), c.max);
+  c.max = int(o.max, 1);
   c.form = /^[WL]*$/.test(o.form) ? o.form.slice(-LAST) : '';
   c.ready = o.ready === true; c.games = int(o.games, 0); c.wins = int(o.wins, 0);
   if (o.open && Number.isInteger(o.open.n)) {
@@ -52,12 +50,13 @@ export function parseCareer(raw) {
 export const dumpCareer = (c) => JSON.stringify({ ...c, caps: String(c.caps) });
 
 export const canPlay = (c, n) => n >= 1 && n <= c.max && c.caps >= stakeOf(n);
-export function bestPlayable(c, from = c.max) { let n = Math.min(from, c.max); while (n > 1 && !canPlay(c, n)) n--; return n; }
+// Vorschlag: höchste freie Liga, in der auch nach einer Niederlage noch etwas übrig ist.
+export function suggest(c) { let n = c.max; while (n > 1 && c.caps < reserveOf(n)) n--; return n; }
 
 // Einsatz zahlen. Er ist ab dem Anstoß weg — Abbrechen oder Schließen rettet ihn nicht.
 export function enter(c, n, game) {
   if (c.open || !canPlay(c, n)) return false;
-  c.caps -= stakeOf(n); c.sel = n; c.open = { n, ...game };
+  c.caps -= stakeOf(n); c.open = { n, ...game };
   return true;
 }
 
@@ -78,7 +77,7 @@ export const streak = (c) => c.form.match(/W*$/)[0].length;
 export const winsIn = (c) => c.form.split('W').length - 1;
 export const formNeeded = (c) => c.max >= FORM_FROM;
 function promote(c) {
-  if (c.caps < stakeOf(c.max + 1) || (formNeeded(c) && !c.ready)) return;
+  if (c.caps < reserveOf(c.max + 1) || (formNeeded(c) && !c.ready)) return;
   c.max++; c.form = ''; c.ready = false;
 }
 

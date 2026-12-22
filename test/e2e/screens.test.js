@@ -33,7 +33,7 @@ for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932]
 for (const [w, h] of [[320, 568], [360, 640], [390, 844], [768, 1024]]) {
   test(`${w}×${h}: Ligen und Ergebnis passen auch mit großen Zahlen`, async () => {
     for (const locale of ['de-DE', 'en-US']) {
-      const p = await app.open({ width: w, height: h, locale, career: { caps: '123456789012345', max: 38, sel: 38, form: 'WLWLLWLWL' } });
+      const p = await app.open({ width: w, height: h, locale, career: { caps: '123456789012345', max: 38, form: 'WLWLLWLWL' } });
       assert.deepEqual(await inside(p, 'h1, button'), [], `Start ${locale}`);
       await p.click('[data-do=ladder]');
       assert.deepEqual(await inside(p, 'h1, .go *, .promo *, .wallet, .rung[aria-checked=true], .rung[aria-checked=true] *'), [], `Ligen ${locale}`);

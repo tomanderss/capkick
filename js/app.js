@@ -3,7 +3,7 @@ import { DT, V_MAX, R_DISC } from './physics.js';
 import { RULES, ruleById, TURN_SECONDS, FORMATIONS, TEAMS, formationById, kitsFor } from './config.js';
 import { createMatch, flick, tick, kickoffBodies } from './match.js';
 import { think, brainFor } from './bot.js';
-import { stakeOf, prizeOf, placeOf, canPlay, bestPlayable, enter, settle, streak, winsIn, formNeeded, formatCaps, drawOpponent, LAST } from './league.js';
+import { stakeOf, prizeOf, placeOf, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formNeeded, formatCaps, drawOpponent, LAST } from './league.js';
 import { Renderer, MAX_PULL } from './render.js';
 import { capSVG, coinSVG } from './art.js';
 import { play, playHits, unlockAudio, setSound } from './audio.js';
@@ -105,7 +105,7 @@ function keepFocus(fn) {
 }
 
 // ---------- Ligen ----------
-let league = 0;                                         // gewählte Liga
+let league = 1, picked = 0;                             // angezeigte Liga, selbst gewählte Liga (0 = Vorschlag)
 function rowHTML(n) {
   const open = n <= career.max, here = career.open?.n === n;
   return `<button class="rung${open ? '' : ' shut'}${n === career.max + 1 ? ' next' : ''}" role="radio" aria-checked="${n === league}" data-do="pickLeague" data-v="${n}"${open && !career.open ? '' : ' disabled'}>
@@ -113,10 +113,10 @@ function rowHTML(n) {
     ${stakeOf(n) ? money(stakeOf(n)) : `<span class="money">${t('free')}</span>`}</button>`;
 }
 function promoHTML() {
-  const need = stakeOf(career.max + 1), have = career.caps < need ? career.caps : need, form = formNeeded(career);
+  const need = reserveOf(career.max + 1), have = career.caps < need ? career.caps : need, form = formNeeded(career);
   const run = career.form.padEnd(LAST, '.');
   return `<div class="promo"><h2>${t('riseTo', { n: career.max + 1 })}</h2>
-    <p><span>${t('capsGoal')}</span><b>${caps(career.caps)} / ${caps(need)}</b></p>
+    <p><span>${t(need > stakeOf(career.max + 1) ? 'capsGoal' : 'capsName')}</span><b>${caps(career.caps)} / ${caps(need)}</b></p>
     <i class="meter${have === need ? ' full' : ''}"><i style="transform:scaleX(${Number((have * 1000n) / need) / 1000})"></i></i>
     ${form ? `<p><span>${t('formGoal')}</span>${career.ready ? ic('check') : ''}</p>
     <div class="form${career.ready ? ' full' : ''}" role="img" aria-label="${streak(career)}/3 · ${winsIn(career)}/6">${[...run].map((x) => `<i class="${x === 'W' ? 'w' : x === 'L' ? 'l' : ''}"></i>`).join('')}</div>` : ''}
@@ -124,8 +124,8 @@ function promoHTML() {
 }
 function ladder() {
   screen = 'ladder'; mode = 'bot'; stop(); cfg = settings;
-  if (career.open) league = career.open.n;
-  else if (!league || !canPlay(career, league)) league = bestPlayable(career, career.sel);
+  if (!canPlay(career, picked)) picked = 0;
+  league = career.open?.n || picked || suggest(career);
   const rows = [];
   for (let n = career.max + 6; n >= 1; n--) rows.push(rowHTML(n));
   const stake = stakeOf(league), go = career.open ? t('goOn') : t('start');
@@ -141,7 +141,7 @@ function ladder() {
 function pickLeague(n) {
   if (!canPlay(career, n)) { play('sad'); const el = [...app.querySelectorAll('.rung')].find((b) => b.dataset.v === String(n)); el.classList.add('poor'); el.querySelector('small').textContent = t('tooFew'); return; }
   const top = $('.rungs').scrollTop;
-  league = n; ladder(); $('.rungs').scrollTop = top;
+  picked = n; ladder(); $('.rungs').scrollTop = top;
   $('.rung[aria-checked=true]').focus({ preventScroll: true });
 }
 
@@ -160,7 +160,7 @@ function panel(side) {
 // Bot-Partie: entweder die gespeicherte fortsetzen oder Einsatz zahlen und einen neuen Gegner ziehen.
 function botGame() {
   if (career.open) return career.open;
-  if (!league || !canPlay(career, league)) return null;
+  if (!canPlay(career, league)) return null;
   const foe = drawOpponent(league, settings.teams[0]);
   const ok = enter(career, league, {
     teams: [settings.teams[0], foe.team], forms: [settings.forms[0], foe.form], rule: settings.rule, turn: settings.turn,
@@ -373,7 +373,8 @@ function result() {
     ${p.up ? `<p class="freed">${t('freed', { n: p.up })}</p>` : promoHTML()}
     <button class="btn main" data-do="${again && !p.up ? 'start' : 'ladder'}">${again && !p.up ? `${t('again')}${stake ? `<small>${t('stake')} ${caps(stake)}</small>` : ''}` : t('leagues')}</button>
     <button class="btn plain" data-do="${again && !p.up ? 'ladder' : 'home'}">${t(again && !p.up ? 'leagues' : 'quit')}</button>`, 'result');
-  if (p.up) { league = canPlay(career, p.up) ? p.up : 0; play('rise'); } else if (p.won) play('coins');
+  if (p.up || (!p.won && career.caps < reserveOf(n))) picked = 0;      // neue Liga bzw. eine leichtere vorschlagen
+  if (p.up) play('rise'); else if (p.won) play('coins');
 }
 function howto() { sheet(`<h2>${t('howto')}</h2><ul>${[1, 2, 3, 4, 5, 6, 7].map((i) => `<li>${t(`how${i}`)}</li>`).join('')}</ul><button class="btn main" data-do="close">${t('close')}</button>`); }
 function options() {

@@ -101,7 +101,7 @@ function pick(rated, temp, rng) {
 
 function aimed(shot, brain, rng) {
   const ang = shot.ang + gauss(rng) * brain.aim;
-  const p = Math.max(0.12, Math.min(1, shot.p * brain.hit * (1 + gauss(rng) * brain.power)));
+  const p = Math.max(0.12, Math.min(1 - rng() * 0.03, shot.p * brain.hit * (1 + gauss(rng) * brain.power)));   // auch volle Kraft ist nie exakt gleich
   return { id: shot.id, vx: Math.round(Math.cos(ang) * p * V_MAX), vy: Math.round(Math.sin(ang) * p * V_MAX) };
 }
 

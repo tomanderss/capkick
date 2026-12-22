@@ -88,7 +88,7 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .rung.poor small { color: #FFB49C; }
 .promo { display: grid; gap: 7px; background: var(--deep); border-radius: 16px; padding: 12px 16px 14px; flex: none; }
 .promo h2 { font-size: 16px; line-height: 1.2; font-stretch: 110%; }
-.promo p { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; line-height: 1.25; color: var(--soft); }
+.promo p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; font-size: 14px; line-height: 1.25; color: var(--soft); }
 .promo p b { color: var(--cream); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .promo p .ic { width: 18px; height: 18px; margin: 0; color: var(--lemon); stroke-width: 3.6; }
 .promo small { color: var(--soft); }
