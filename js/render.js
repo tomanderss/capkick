@@ -81,6 +81,7 @@ export function powerColor(p) {
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.flip = false;                                       // true: Seite 1 spielt unten (Gast im Online-Spiel)
     this.kits = []; this.parts = []; this.trail = []; this.back = new Map(); this.shake = 0; this.time = 0;
     this.spots = SPOTS.map((p) => [...p]); this.last = null;
     this.view = { s: 1, ox: 0, oy: 0, dpr: 1 };
@@ -107,8 +108,9 @@ export class Renderer {
 
   toField(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect(), v = this.view;
-    return { x: (clientX - r.left - v.ox) / v.s, y: (clientY - r.top - v.oy) / v.s };
+    return this.turned({ x: (clientX - r.left - v.ox) / v.s, y: (clientY - r.top - v.oy) / v.s });
   }
+  turned(p) { return this.flip ? { ...p, x: W - p.x, y: H - p.y } : p; }
 
   buildSprites() {
     const px = Math.ceil(R_DISC * 2.1 * this.view.s * this.view.dpr);
@@ -128,7 +130,8 @@ export class Renderer {
   }
 
   effects(events) {
-    for (const e of events) {
+    for (let e of events) {
+      if (this.flip && e.x !== undefined) e = { ...this.turned(e), x0: W - e.x0, y0: H - e.y0 };
       if ((e.type === 'kick' || e.type === 'clash') && e.v > 500) {
         this.burst(e.x, e.y, [C.line], Math.min(7, Math.round(e.v / 240)), e.v * 0.28);
         this.shake = Math.max(this.shake, Math.min(5, e.v / 420));
@@ -159,8 +162,9 @@ export class Renderer {
 
     const pos = bodies.map((b, i) => {
       const o = prev && prev[i];
-      return o ? { b, x: o.x + (b.x - o.x) * k, y: o.y + (b.y - o.y) * k, a: o.a + (b.a - o.a) * k } : { b, x: b.x, y: b.y, a: b.a };
+      return this.turned(o ? { b, x: o.x + (b.x - o.x) * k, y: o.y + (b.y - o.y) * k, a: o.a + (b.a - o.a) * k } : { b, x: b.x, y: b.y, a: b.a });
     });
+    if (this.flip) { const f = (a) => ({ ...a, ux: -a.ux, uy: -a.uy }); aim = aim && f(aim); plans = plans.map(f); }
     const ball = pos[0];
     for (const p of pos) {                                    // aus dem Tor zurück aufs Feld: dort verschwinden, hier auftauchen
       const q = this.back.get(p.b.id); p.k = 1;

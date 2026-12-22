@@ -23,3 +23,11 @@ test('Offline-Liste: jede Datei steht drin und existiert', () => {
   assert.match(read('sw.js'), /cache: 'reload'/, 'Update darf keine zwischengespeicherten Dateien übernehmen');
   assert.ok(read('sw.js').includes(`capkick-${JSON.parse(read('package.json')).version}`), 'Version in sw.js und package.json gleich halten');
 });
+
+test('Version ist überall gleich und steht oben in „Was ist neu“, in allen Sprachen', async () => {
+  const { VERSION } = await import('../../js/config.js'), { CHANGES, since } = await import('../../js/changes.js'), { TEXT } = await import('../../js/i18n.js');
+  assert.equal(JSON.parse(read('package.json')).version, VERSION); assert.equal(JSON.parse(read('package-lock.json')).version, VERSION); assert.ok(read('sw.js').includes(`'capkick-${VERSION}'`));
+  assert.equal(CHANGES[0].v, VERSION); assert.equal(new Set(CHANGES.map((c) => c.v)).size, CHANGES.length);
+  for (const c of CHANGES) for (const l of Object.keys(TEXT)) assert.equal(c[l]?.length, c.de.length, `${c.v} ${l}`);
+  assert.deepEqual(since('0.3.0').map((c) => c.v), CHANGES.map((c) => c.v).filter((v) => !['0.3.0', '0.2.0', '0.1.0'].includes(v))); assert.equal(since('').length, 1); assert.equal(since(VERSION).length, 0);
+});

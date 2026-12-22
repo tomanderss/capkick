@@ -1,12 +1,14 @@
 import { createRequire } from 'node:module';
+import { VERSION } from '../../js/config.js';
 import { serve } from '../../scripts/serve.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-export async function boot(port) {
-  const server = await serve(port), browser = await chromium.launch();
+export async function boot(port, patch) {
+  const server = await serve(port, patch), browser = await chromium.launch();
   const base = `http://localhost:${port}/`;
-  const open = async ({ width = 390, height = 844, locale = 'de-DE', settings, career } = {}) => {
+  const open = async ({ width = 390, height = 844, locale = 'de-DE', settings, career, seen = VERSION } = {}) => {
     const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale });
+    if (seen !== null) await ctx.addInitScript((v) => { if (!localStorage.ck_seen) localStorage.ck_seen = v; }, seen);
     if (settings) await ctx.addInitScript((s) => { if (!localStorage.ck_settings) localStorage.ck_settings = JSON.stringify(s); }, settings);
     if (career) await ctx.addInitScript((c) => { if (!localStorage.ck_career) localStorage.ck_career = JSON.stringify(c); }, career);
     const page = await ctx.newPage();
