@@ -1,6 +1,6 @@
 # Capkick
 
-Tischfußball mit Kronkorken als PWA: Korken zurückziehen, loslassen, Tor. Gegen den Bot (3 Stufen) oder zu zweit an einem Gerät, Deutsch und Englisch, offline spielbar.
+Tischfußball mit Kronkorken als PWA: Korken zurückziehen, loslassen, Tor. Gegen den Bot in endlosen Ligen mit Kronkorken-Einsatz oder zu zweit an einem Gerät, Deutsch und Englisch, offline spielbar.
 
 ```bash
 npm start            # http://localhost:8100

@@ -5,9 +5,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 export async function boot(port) {
   const server = await serve(port), browser = await chromium.launch();
   const base = `http://localhost:${port}/`;
-  const open = async ({ width = 390, height = 844, locale = 'de-DE', settings } = {}) => {
+  const open = async ({ width = 390, height = 844, locale = 'de-DE', settings, career } = {}) => {
     const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale });
     if (settings) await ctx.addInitScript((s) => { if (!localStorage.ck_settings) localStorage.ck_settings = JSON.stringify(s); }, settings);
+    if (career) await ctx.addInitScript((c) => { if (!localStorage.ck_career) localStorage.ck_career = JSON.stringify(c); }, career);
     const page = await ctx.newPage();
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(e.message));
@@ -18,9 +19,10 @@ export async function boot(port) {
   return { open, close: async () => { await browser.close(); server.close(); } };
 }
 export const begin = async (page, mode = 'bot') => {
-  await page.click(`[data-do=setup][data-v=${mode}]`);
+  await page.click(mode === 'bot' ? '[data-do=ladder]' : '[data-do=setup][data-v=duo]');
   await page.click('[data-do=start]');
   await page.waitForFunction(() => window.__ck.g?.wait <= 0);
+  if (mode === 'bot') await match(page, (m) => { m.turn = 0; m.turnLeft = m.turnTicks; window.__ck.g.bot = null; });   // Anstoß wird gelost, Tests beginnen selbst
 };
 export const match = (page, fn, arg) => page.evaluate(`(${fn})(window.__ck.g.m, ${JSON.stringify(arg ?? null)})`);
 export async function pull(page, id, dx, dy, { release = true } = {}) {

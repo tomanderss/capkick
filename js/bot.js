@@ -2,11 +2,25 @@
 // bewertet das Ergebnis und verzieht je nach Stufe mehr oder weniger.
 import { W, H, GX0, GX1, R_BALL, R_DISC, V_MAX, cloneWorld, step, atRest, ballOf } from './physics.js';
 
-export const BOT = {
-  easy: { shots: 26, aim: 0.075, power: 0.16, defend: 0, reply: 0, pick: 4 },
-  medium: { shots: 110, aim: 0.026, power: 0.07, defend: 0.6, reply: 0, pick: 1 },
-  hard: { shots: 300, aim: 0.007, power: 0.025, defend: 1, reply: 6, pick: 1 },
-};
+const mix = (a, b, s) => a * (b / a) ** s;                 // gleichmäßige Steigerung (jede Liga um denselben Faktor)
+const over = (s, from) => Math.max(0, (s - from) / (1 - from));
+
+// Können 0..1 → wie der Bot denkt und zielt. Alles steigt stufenlos, nichts springt.
+// `rng` würfelt den Charakter dieser Partie: mal offensiv, mal vorsichtig, mal mit mehr oder weniger Wucht.
+export function brainFor(skill, rng = Math.random) {
+  const s = Math.max(0, Math.min(1, skill));
+  return {
+    shots: Math.round(mix(9, 260, s)),                     // so viele Schüsse probiert er im Kopf
+    discs: Math.min(5, 2 + Math.floor(s * 6)),             // so viele seiner Korken überblickt er
+    aim: mix(0.2, 0.006, s), power: mix(0.3, 0.02, s),   // Streuung bei Richtung und Kraft
+    temp: mix(90, 5, s),                                   // wie oft er eine schlechtere Idee nimmt (nie 0)
+    defend: Math.min(1, s * 1.7),
+    sure: Math.round(5 * over(s, 0.3)),                    // spielt sichere statt glücklicher Schüsse
+    reply: Math.round(8 * over(s, 0.4)),                   // denkt an die Antwort des Gegners
+    refine: Math.round(70 * over(s, 0.55)),                // feilt an seinen besten Ideen
+    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2,
+  };
+}
 
 export function mulberry32(a) {
   return () => {
@@ -62,14 +76,14 @@ export function simulate(world, shot) {
   return w;
 }
 
-function rate(w, side, defend) {
+function rate(w, side, { defend, risk }) {
   if (w.goal >= 0) return w.goal === side ? 1000 - w.steps * 0.02 : -1000;
   const ball = ballOf(w), gx = W / 2;
   const far = (y) => Math.sqrt((ball.x - gx) ** 2 + (ball.y - y) ** 2);
   let s = (far(goalY(1 - side)) - far(goalY(side))) * 0.12;
-  s += threat(w, side) * 45;
+  s += threat(w, side) * 45 * risk;
   if (defend) {
-    s -= threat(w, 1 - side) * 190 * defend;
+    s -= threat(w, 1 - side) * 190 * defend / risk;
     const own = goalY(1 - side);
     const behind = w.bodies.filter((b) => b.side === side && Math.abs(b.y - own) < Math.abs(ball.y - own)).length;
     s += Math.min(behind, 3) * 12 * defend;
@@ -77,46 +91,81 @@ function rate(w, side, defend) {
   return s;
 }
 
-// Generator: liefert nach jedem Häppchen die Kontrolle zurück, damit die Anzeige flüssig bleibt.
-export function* think(world, side, level, rng = Math.random) {
-  const cfg = BOT[level] || BOT.medium;
-  const own = world.bodies.filter((b) => b.side === side), ball = ballOf(world);
-  const cands = [];
-  for (const s of directShots(world, side).sort((a, b) => b.value - a.value)) {
-    for (const p of [1, 0.72, 0.5]) cands.push({ id: s.id, ang: s.ang, p });
-  }
-  const direct = cands.slice(0, Math.round(cfg.shots * 0.6));
-  while (direct.length < cfg.shots) {                     // dazu gestreute Schüsse Richtung Ball
-    const d = own[Math.floor(rng() * own.length)];
-    const dist = Math.sqrt((ball.x - d.x) ** 2 + (ball.y - d.y) ** 2) || 1;
-    const wide = rng() < 0.15 ? 3.1 : Math.min(1, 60 / dist);
-    direct.push({ id: d.id, ang: Math.atan2(ball.y - d.y, ball.x - d.x) + (rng() * 2 - 1) * wide, p: 0.3 + rng() * 0.7 });
-  }
-  const rated = [];
-  for (let i = 0; i < direct.length; i++) {
-    const w = simulate(world, direct[i]);
-    rated.push({ shot: direct[i], score: rate(w, side, cfg.defend), w });
-    if (i % 4 === 3) yield null;
-  }
-  rated.sort((a, b) => b.score - a.score);
-  if (cfg.reply && rated[0].score < 900) {                // Antwort des Gegners mitdenken
-    for (const r of rated.slice(0, cfg.reply)) {
-      const replies = directShots(r.w, 1 - side).sort((a, b) => b.value - a.value).slice(0, 5);
-      for (const a of replies) {
-        const w = simulate(r.w, { ...a, p: 0.95 });
-        if (w.goal === 1 - side) { r.score -= 260; break; }
-        yield null;
-      }
-    }
-    rated.sort((a, b) => b.score - a.score);
-  }
-  const best = rated[Math.floor(rng() * Math.min(cfg.pick, rated.length))].shot;
-  const ang = best.ang + gauss(rng) * cfg.aim;
-  const p = Math.max(0.12, Math.min(1, best.p * (1 + gauss(rng) * cfg.power)));
-  return { id: best.id, vx: Math.round(Math.cos(ang) * p * V_MAX), vy: Math.round(Math.sin(ang) * p * V_MAX) };
+// Zufällig nach Güte: gleich gute Ideen wechseln sich ab, klar schlechtere kommen nur bei hoher `temp` dran.
+function pick(rated, temp, rng) {
+  const top = rated[0].score, w = rated.map((r) => Math.exp((r.score - top) / temp));
+  let x = rng() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < rated.length; i++) if ((x -= w[i]) <= 0) return rated[i].shot;
+  return rated[0].shot;
 }
 
-export function chooseShot(world, side, level, rng) {
-  const it = think(world, side, level, rng);
+function aimed(shot, brain, rng) {
+  const ang = shot.ang + gauss(rng) * brain.aim;
+  const p = Math.max(0.12, Math.min(1, shot.p * brain.hit * (1 + gauss(rng) * brain.power)));
+  return { id: shot.id, vx: Math.round(Math.cos(ang) * p * V_MAX), vy: Math.round(Math.sin(ang) * p * V_MAX) };
+}
+
+// Generator: gibt nach jedem Häppchen die Kontrolle zurück (Anzeige bleibt flüssig) und liefert dabei
+// den bisher besten Schuss — so kann man auf langsamen Geräten jederzeit abbrechen.
+export function* think(world, side, brain, rng = Math.random) {
+  const ball = ballOf(world), byScore = (a, b) => b.score - a.score;
+  const own = world.bodies.filter((b) => b.side === side)
+    .map((b) => ({ b, d: Math.sqrt((ball.x - b.x) ** 2 + (ball.y - b.y) ** 2) * (0.6 + rng()) }))
+    .sort((a, b) => a.d - b.d).slice(0, brain.discs).map((o) => o.b);
+  const shots = [];
+  for (const s of directShots(world, side).filter((s) => own.some((b) => b.id === s.id)).sort((a, b) => b.value - a.value)) {
+    for (const p of [1, 0.72, 0.5]) shots.push({ id: s.id, ang: s.ang + (rng() - 0.5) * 0.012, p: p - rng() * 0.1 });
+  }
+  shots.length = Math.min(shots.length, Math.round(brain.shots * 0.6));
+  while (shots.length < brain.shots) {                    // dazu gestreute Schüsse Richtung Ball
+    const d = own[Math.floor(rng() * own.length)];
+    const dist = Math.sqrt((ball.x - d.x) ** 2 + (ball.y - d.y) ** 2) || 1;
+    const wide = rng() < 0.15 * Math.min(1, brain.defend) ? 3.1 : Math.min(1, 60 / dist);
+    shots.push({ id: d.id, ang: Math.atan2(ball.y - d.y, ball.x - d.x) + (rng() * 2 - 1) * wide, p: 0.3 + rng() * 0.7 });
+  }
+  const rated = [];
+  let best = null, n = 0;
+  const test = (shot) => {
+    const w = simulate(world, shot), r = { shot, w, score: rate(w, side, brain) };
+    rated.push(r); if (!best || r.score > best.score) best = r;
+    return r;
+  };
+  for (const s of shots) { test(s); if (++n % 4 === 0) yield aimed(best.shot, brain, rng); }
+  rated.sort(byScore);
+  if (brain.refine) {                                     // rund um die besten Ideen nachbessern
+    const base = rated.slice(0, 5);
+    for (let i = 0; i < brain.refine; i++) {
+      const { shot } = base[i % base.length], k = 1 - i / brain.refine;
+      test({ id: shot.id, ang: shot.ang + gauss(rng) * 0.05 * k, p: Math.max(0.2, Math.min(1, shot.p + gauss(rng) * 0.12 * k)) });
+      if (++n % 4 === 0) yield aimed(best.shot, brain, rng);
+    }
+    rated.sort(byScore);
+  }
+  const top = rated.slice(0, Math.max(6, brain.reply));
+  if (brain.sure) {                                       // klappt der Schuss auch, wenn er etwas verzieht?
+    for (const r of top) {
+      let sum = r.score;
+      for (let i = 0; i < brain.sure; i++) {
+        const { vx, vy } = aimed(r.shot, brain, rng), v = Math.sqrt(vx * vx + vy * vy);
+        sum += rate(simulate(world, { id: r.shot.id, ang: Math.atan2(vy, vx), p: v / V_MAX }), side, brain);
+      }
+      r.score = sum / (brain.sure + 1);
+      yield aimed(top[0].shot, brain, rng);
+    }
+    top.sort(byScore);
+  }
+  for (const r of top.slice(0, brain.reply)) {            // Antwort des Gegners mitdenken
+    if (r.w.goal >= 0) continue;
+    for (const a of directShots(r.w, 1 - side).sort((a, b) => b.value - a.value).slice(0, 5)) {
+      if (simulate(r.w, { ...a, p: 0.95 }).goal === 1 - side) { r.score -= 260; break; }
+      yield aimed(top[0].shot, brain, rng);
+    }
+  }
+  const list = brain.sure || brain.reply ? top.sort(byScore) : rated;
+  return aimed(pick(list, brain.temp, rng), brain, rng);
+}
+
+export function chooseShot(world, side, brain, rng) {
+  const it = think(world, side, brain, rng);
   for (;;) { const r = it.next(); if (r.done) return r.value; }
 }

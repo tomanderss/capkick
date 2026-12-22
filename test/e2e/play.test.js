@@ -21,7 +21,7 @@ test('Abbrechen: zurück auf den Korken, zweiter Griff neben eigene Korken tut n
   assert.deepEqual(await match(p, (m) => [m.shots[0], m.phase]), [0, 'aim']);
 });
 
-test('Tor zählt, Bot stößt an, zweites Tor beendet die Partie, Nochmal startet neu', async () => {
+test('Tor zählt, Bot stößt an, zweites Tor gewinnt 1 Kronkorken, Nochmal startet neu', async () => {
   const p = await app.open(); await begin(p);
   await openGoal(p, 0); await pull(p, 1, 0, 150);
   await p.waitForSelector('.banner.big.show');
@@ -30,7 +30,7 @@ test('Tor zählt, Bot stößt an, zweites Tor beendet die Partie, Nochmal starte
   assert.equal(await p.textContent('.panel.bottom .score'), '1');
   await openGoal(p, 0); await pull(p, 1, 0, 150);
   await p.waitForSelector('.result');
-  assert.match(await p.textContent('.result'), /Gewonnen!.*2:0/s);
+  assert.match(await p.textContent('.result'), /Gewonnen!.*2:0.*\+1.*1 Kronkorken/s);
   await p.click('.result [data-do=start]');
   await p.waitForFunction(() => window.__ck.g.m.score[0] === 0 && window.__ck.g.wait <= 0);
   assert.equal(await p.locator('.result').count(), 0);

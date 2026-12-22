@@ -61,6 +61,49 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .seg button[aria-checked=true] { background: var(--cream); color: var(--ink); }
 .start { flex: none; margin-top: 2px; }
 
+/* Ligen */
+.home nav .btn .money { font-size: 16px; font-weight: 750; opacity: 1; background: var(--ink); color: var(--cream); border-radius: 12px; padding: 6px 12px 6px 9px; }
+.side:only-child { grid-row: 1 / -1; }
+.coin { width: 1.1em; height: 1.1em; flex: none; }
+.money { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.btn small, .rung small, .promo small { display: block; font-size: 14px; line-height: 1.25; font-weight: 550; font-stretch: 100%; letter-spacing: 0; }
+.ladder { background: var(--ground); display: flex; flex-direction: column; gap: 12px; padding: calc(var(--st) + 10px) 16px calc(var(--sb) + 14px); }
+.ladder header { display: flex; align-items: center; gap: 12px; flex: none; }
+.ladder header h1 { font-size: 24px; line-height: 1.1; flex: 1; }
+.wallet { font-size: 18px; background: var(--deep); border-radius: 14px; padding: 8px 14px 8px 10px; }
+.rungs { position: relative; flex: 1 1 0; min-height: 120px; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; display: flex; flex-direction: column; gap: 6px; margin: 0 -16px; padding: 28px 16px; -webkit-mask: linear-gradient(transparent, #000 56px, #000 calc(100% - 24px), transparent); mask: linear-gradient(transparent, #000 56px, #000 calc(100% - 24px), transparent); }
+.rungs::-webkit-scrollbar { display: none; }
+.rung:first-child { margin-top: auto; }
+.rung { flex: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 16px 8px 10px; border-radius: 16px; text-align: left; background: var(--lift); }
+.rung > i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--deep); font-style: normal; font-weight: 800; font-stretch: 110%; font-size: 17px; }
+.rung > span:nth-child(2) { flex: 1; line-height: 1.2; }
+.rung b { font-weight: 750; font-size: 17px; }
+.rung small { color: var(--soft); }
+.rung.shut { background: none; box-shadow: inset 0 0 0 2px var(--lift); color: var(--soft); }
+.rung.shut .ic { width: 18px; height: 18px; stroke-width: 2.4; }
+.rung.shut .coin { opacity: .6; }
+.rung[aria-checked=true] { background: var(--cream); color: var(--ink); }
+.rung[aria-checked=true] small { color: #45584F; }
+.rung[aria-checked=true] > i { background: var(--ink); color: var(--cream); }
+.rung.poor small { color: #FFB49C; }
+.promo { display: grid; gap: 7px; background: var(--deep); border-radius: 16px; padding: 12px 16px 14px; flex: none; }
+.promo h2 { font-size: 16px; line-height: 1.2; font-stretch: 110%; }
+.promo p { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; line-height: 1.25; color: var(--soft); }
+.promo p b { color: var(--cream); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.promo p .ic { width: 18px; height: 18px; margin: 0; color: var(--lemon); stroke-width: 3.6; }
+.promo small { color: var(--soft); }
+.meter { display: block; height: 8px; border-radius: 4px; background: var(--lift); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 4px; background: var(--cream); transform-origin: left; }
+.meter.full > i, .form.full .w { background: var(--lemon); }
+.form { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.form i { height: 8px; border-radius: 4px; background: var(--lift); }
+.form .w { background: var(--cream); } .form .l { background: var(--hot); }
+.go { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 10px; flex: none; }
+.go .btn { padding: 8px 10px; font-size: 17px; line-height: 1.2; }
+.go .btn b { display: block; font-weight: inherit; }
+.go .btn span { display: block; font-size: 14px; font-weight: 600; font-stretch: 100%; letter-spacing: 0; }
+.go .btn:disabled { opacity: .45; }
+
 /* Partie */
 .match { background: var(--ground); touch-action: none; }
 .match canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -98,11 +141,16 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .final i { font-style: normal; padding: 0 .12em; color: var(--soft); }
 .stat { text-align: center; color: var(--soft); margin-bottom: 6px; }
 
+.gain { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 34px; line-height: 1; font-weight: 850; font-stretch: 118%; font-variant-numeric: tabular-nums; }
+.gain.up { color: var(--lemon); } .gain.down { color: #FFB49C; }
+.freed { text-align: center; color: var(--cream); padding: 10px 0 14px; font-weight: 850; font-stretch: 118%; font-size: 24px; line-height: 1.1; }
+.result .promo { margin: 2px 0 6px; }
+
 #rotate { display: none; }
 @media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) {
   #rotate { display: grid; place-items: center; position: fixed; inset: 0; z-index: 9; background: var(--ground); font-size: 20px; font-weight: 700; padding: 24px; text-align: center; }
 }
-@media (max-width: 350px) { .step button { width: 34px; } .step span { font-size: 15px; } }
-@media (max-height: 700px) { .setup { gap: 9px; } .side { gap: 0; } .side h2 { display: none; } .side .cap { width: 38px; } .step button { height: 36px; } .home nav .btn { min-height: 54px; } .seg button { min-height: 36px; } }
+@media (max-width: 350px) { .go .btn { font-size: 15px; padding: 8px 6px; } .step button { width: 34px; } .step span { font-size: 15px; } }
+@media (max-height: 700px) { .ladder { gap: 9px; } .rung { min-height: 52px; } .rung > i { width: 34px; height: 34px; } .promo { padding: 9px 14px 11px; gap: 5px; } .result .win { width: 84px; margin-top: -56px; } .result .final { font-size: 48px; } .result .card { gap: 7px; } .setup { gap: 9px; } .side { gap: 0; } .side h2 { display: none; } .side .cap { width: 38px; } .step button { height: 36px; } .home nav .btn { min-height: 54px; } .seg button { min-height: 36px; } }
 @media (max-height: 600px) { .line { min-height: 208px; flex-basis: 208px; } .side .cap { width: 30px; } .setup .start { min-height: 46px; padding: 8px; } .step button { height: 32px; } .setup .round { height: 38px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
