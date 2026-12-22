@@ -10,6 +10,7 @@ export const RULES = [
 export const ruleById = (id) => RULES.find((r) => r.id === id) || RULES[1];
 
 export const TURN_SECONDS = [10, 15, 30, 60, 0];   // 0 = ohne Limit
+export const PLAN_SECONDS = [15, 30, 60, 0];       // Mindbreaker: Planungszeit
 
 // Formationen für die eigene Hälfte: x quer (0..1), y von der eigenen Torlinie (0) zur Mittellinie (1).
 // Alle stehen außerhalb des Mittelkreises, der erste Eintrag ist der Torwart.

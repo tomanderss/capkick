@@ -40,6 +40,9 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .links { display: flex; justify-content: center; gap: 8px; }
 .links button { min-height: 44px; padding: 8px 16px; font-weight: 650; }
 
+.home .variant > div { background: var(--ink); }
+.home .variant button { min-height: 42px; }
+
 /* Aufstellung */
 .setup { background: var(--ground); display: flex; flex-direction: column; gap: 14px; padding: calc(var(--st) + 10px) 16px calc(var(--sb) + 14px); overflow-y: auto !important; touch-action: pan-y; scrollbar-width: none; }
 .setup header { display: flex; align-items: center; gap: 12px; }
@@ -129,6 +132,14 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .banner.flip { transform: translateY(-50%) rotate(180deg); }
 .banner.show:not(.big) { width: fit-content; margin: 0 auto; padding: 12px 20px; border-radius: 16px; background: var(--deep); }
 .banner.big { font-size: clamp(64px, 23vw, 128px); font-weight: 900; letter-spacing: -.05em; color: var(--lemon); -webkit-text-stroke: 14px var(--deep); paint-order: stroke fill; }
+
+/* Mindbreaker */
+.tag { margin-left: auto; background: var(--lemon); color: var(--ink); border-radius: 10px; padding: 5px 10px; font-weight: 750; font-size: 14px; }
+.planbar { position: absolute; left: 0; right: 0; height: 56px; padding: 6px 14px 4px; pointer-events: none; }
+.planbar.bottom { bottom: calc(var(--sb) + 58px); } .planbar.top { top: calc(var(--st) + 58px); }
+.planbar .btn { min-height: 46px; height: 46px; padding: 0 20px; pointer-events: auto; touch-action: manipulation; max-width: 360px; margin: 0 auto; }
+.planbar .btn:disabled { background: var(--deep); color: var(--soft); }
+.mind .panel.bottom .bar { top: 0; }
 
 /* Dialoge */
 .sheet { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: calc(var(--st) + 16px) 20px calc(var(--sb) + 16px); background: rgba(6, 30, 24, .72); overflow-y: auto; touch-action: pan-y; }
