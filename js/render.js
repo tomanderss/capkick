@@ -143,7 +143,7 @@ export class Renderer {
   }
 
   // bodies: aktuelle Lage, prev: Lage davor, k: Anteil dazwischen (flüssig bei jeder Bildrate).
-  draw({ bodies, prev, k = 1, dt = 0, glow = -1, aim = null }) {
+  draw({ bodies, prev, k = 1, dt = 0, glow = -1, aim = null, plans = [] }) {
     const { ctx, view } = this;
     if (!this.pitch) return;
     if (!this.sprites) this.buildSprites();
@@ -204,6 +204,7 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(p.x, p.y, R_DISC * 0.845 * p.k, Math.PI * 1.12, Math.PI * 1.38); ctx.stroke();
     }
     this.drawBall(ball);
+    for (const a of plans) this.drawAim(pos.find((p) => p.b.id === a.id), a, 'over');
     if (aim) this.drawAim(pos.find((p) => p.b.id === aim.id), aim, 'over');
 
     for (const q of this.parts) {

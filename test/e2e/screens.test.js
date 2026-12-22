@@ -20,6 +20,12 @@ for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932]
         await p.click(mode === 'bot' ? '.start' : '[data-do=home]');
         if (mode === 'bot') await p.click('[data-do=home]');
       }
+      await p.click('[data-do=variant][data-v=mind]'); await p.click('[data-do=setup][data-v=duo]');
+      assert.deepEqual(await inside(p, 'h1, button, .step span, .tag'), [], `Mindbreaker ${locale}`);
+      await p.click('.start'); await p.waitForFunction(() => window.__ck.g?.wait <= 0);
+      const q = await p.evaluate(() => { const v = window.__ck.renderer.view, [a, b] = ['top', 'bottom'].map((x) => document.querySelector(`.planbar.${x}`).getBoundingClientRect()); return [v.oy - 62 * v.s - a.bottom, b.top - (v.oy + 1162 * v.s), v.s * 72]; });
+      assert.ok(q[0] >= 0 && q[1] >= 0 && q[2] >= 20, `Mindbreaker-Feld ${q}`); assert.deepEqual(await inside(p, '.planbar button'), []);
+      await p.click('.pause'); await p.click('.sheet [data-do=home]'); await p.click('[data-do=variant][data-v=classic]');
       await begin(p);
       const f = await p.evaluate(() => { const v = window.__ck.renderer.view, t = document.querySelector('.panel.top').getBoundingClientRect(), b = document.querySelector('.panel.bottom').getBoundingClientRect(); return { top: v.oy - 62 * v.s - t.bottom, bottom: b.top - (v.oy + 1162 * v.s), side: v.ox }; });
       assert.ok(f.top >= 0 && f.bottom >= 0 && f.side >= 0, JSON.stringify(f));

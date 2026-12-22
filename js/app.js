@@ -1,8 +1,8 @@
 // app.js — Bildschirme, Eingabe und Spielschleife.
 import { DT, V_MAX, R_DISC } from './physics.js';
-import { RULES, ruleById, TURN_SECONDS, FORMATIONS, TEAMS, formationById, kitsFor } from './config.js';
-import { createMatch, flick, tick, kickoffBodies } from './match.js';
-import { think, brainFor } from './bot.js';
+import { RULES, ruleById, TURN_SECONDS, PLAN_SECONDS, FORMATIONS, TEAMS, formationById, kitsFor } from './config.js';
+import { createMatch, flick, tick, kickoffBodies, plan, commit, mayPlan } from './match.js';
+import { think, thinkPlan, brainFor } from './bot.js';
 import { stakeOf, prizeOf, placeOf, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formNeeded, formatCaps, drawOpponent, drawForm, ruleOf, LAST } from './league.js';
 import { Renderer, MAX_PULL } from './render.js';
 import { capSVG, coinSVG } from './art.js';
@@ -18,6 +18,7 @@ setSound(settings.sound);
 const PULL_MIN = 16;        // weniger Zug = abgebrochen
 const GRAB = 64;            // so nah muss der Finger am Korken sein (Feldeinheiten)
 const KICKOFF_WAIT = 0.9;
+const REVEAL = 1.1;         // so lange liegen im Mindbreaker beide Pläne offen
 const THINK_MAX = 4;        // so lange darf der Bot auf langsamen Geräten höchstens grübeln
 
 let screen = 'home', mode = 'bot', renderer = null, g = null, raf = 0, previewRO = null, cfg = settings;   // cfg = Teams und Regeln der laufenden Partie
@@ -25,6 +26,7 @@ let screen = 'home', mode = 'bot', renderer = null, g = null, raf = 0, previewRO
 const $ = (sel) => app.querySelector(sel);
 const save = () => saveSettings(settings);
 const buzz = (p) => { if (settings.haptics && navigator.vibrate) try { navigator.vibrate(p); } catch { /* egal */ } };
+const mindOf = () => (settings.variant === 'mind' ? settings.moves : 0);
 const kits = () => kitsFor(cfg.teams[0], cfg.teams[1]);
 const caps = (v) => formatCaps(v, getLang());
 const money = (v) => `<span class="money">${coinSVG()}${caps(v)}</span>`;
@@ -46,11 +48,13 @@ function home() {
     <h1>Capkick</h1>
     <button class="bigcap" data-do="spin" aria-label="${t(kit.id)}">${capSVG(kit)}</button>
     <nav>
+      <div class="seg variant" role="radiogroup" aria-label="${t('variant')}"><div>${['classic', 'mind'].map((v) => `<button role="radio" aria-checked="${settings.variant === v}" data-do="variant" data-v="${v}">${t(v)}</button>`).join('')}</div></div>
       <button class="btn main" data-do="ladder"><b>${t('bot')}</b><span>${career.open ? t('running') : money(career.caps)}</span></button>
       <button class="btn second" data-do="setup" data-v="duo"><b>${t('duo')}</b><span>${t('duoSub')}</span></button>
       <div class="links"><button data-do="howto">${t('howto')}</button><button data-do="settings">${t('settings')}</button></div>
     </nav></section>`;
 }
+function variant(v) { settings.variant = v; save(); home(); $(`[data-do=variant][data-v=${v}]`).focus({ preventScroll: true }); }
 let spinTurns = 0;
 function spin() {
   spinTurns += 1 + Math.random();
@@ -70,14 +74,16 @@ function sideCard(side) {
   return `<div class="side"><h2>${who}</h2>${capSVG(kit)}${stepper('team', t(settings.teams[side]))}${stepper('formation', formationById(settings.forms[side]).name)}</div>`;
 }
 
+const times = (list) => list.map((s) => [s, s ? `${s} s` : t('noLimit')]);
 function setup(m = mode) {
   screen = 'setup'; mode = m; stop(); cfg = settings;
   const solo = mode === 'bot';
-  app.innerHTML = `<section class="setup">
-    <header><button class="round" data-do="${solo ? 'ladder' : 'home'}" aria-label="${t('back')}">${ic('back')}</button><h1>${t(solo ? 'lineup' : mode)}</h1></header>
+  app.innerHTML = `<section class="setup${mindOf() ? ' mind' : ''}">
+    <header><button class="round" data-do="${solo ? 'ladder' : 'home'}" aria-label="${t('back')}">${ic('back')}</button><h1>${t(solo ? 'lineup' : mode)}</h1>${mindOf() ? `<span class="tag">${t('mind')}</span>` : ''}</header>
     <div class="line"><canvas aria-hidden="true"></canvas><div class="sides">${solo ? '' : sideCard(1)}${sideCard(0)}</div></div>
     ${solo ? '' : seg('rule', RULES.filter((r) => !r.liga).map((r) => [r.id, t(r.id)]), settings.rule)}
-    ${seg('turnTime', TURN_SECONDS.map((s) => [s, s ? `${s} s` : t('noLimit')]), settings.turn)}
+    ${mindOf() ? seg('moves', [[1, t('one')], [5, t('all')]], settings.moves) : ''}
+    ${mindOf() ? seg('planTime', times(PLAN_SECONDS), settings.plan) : seg('turnTime', times(TURN_SECONDS), settings.turn)}
     <button class="btn main start" data-do="${solo ? 'ladder' : 'start'}">${t(solo ? 'done' : 'start')}</button></section>`;
   const canvas = $('canvas');
   renderer = new Renderer(canvas);
@@ -88,6 +94,8 @@ function setup(m = mode) {
 function set(k, v) {
   if (k === 'rule') settings.rule = v;
   if (k === 'turnTime') settings.turn = Number(v);
+  if (k === 'planTime') settings.plan = Number(v);
+  if (k === 'moves') settings.moves = Number(v);
   save(); keepFocus(() => setup());
 }
 function stepSide(k, side, dir) {
@@ -146,7 +154,7 @@ function pickLeague(n) {
 }
 
 // ---------- Partie ----------
-const isBot = (side) => mode === 'bot' && side === 1;
+const isBot = (side) => mode === 'bot' && side === 1, isFoe = isBot;
 
 function panel(side) {
   const kit = kits()[side];
@@ -157,32 +165,36 @@ function panel(side) {
     <i class="bar"><i></i></i></div>`;
 }
 
+const pace = () => ({ mind: mindOf(), turn: mindOf() ? settings.plan : settings.turn });
 // Bot-Partie: entweder die gespeicherte fortsetzen oder Einsatz zahlen und einen neuen Gegner ziehen.
 function botGame() {
   if (career.open) return career.open;
   if (!canPlay(career, league)) return null;
   const foe = drawOpponent(league, settings.teams[0]);
   const ok = enter(career, league, {
-    teams: [settings.teams[0], foe.team], forms: [settings.forms[0], foe.form], rule: ruleOf(league), turn: settings.turn,
+    teams: [settings.teams[0], foe.team], forms: [settings.forms[0], foe.form], rule: ruleOf(league), ...pace(),
     brain: brainFor(foe.skill), m: null,
   });
   return ok ? career.open : null;
 }
 const keep = () => { if (mode === 'bot') saveCareer(career); };
 
+const planBar = (side) => `<div class="planbar ${side ? 'top flip' : 'bottom'}"><button class="btn main" data-do="commit" data-s="${side}" disabled>${t('done')}</button></div>`;
+
 function start() {
   stop();
-  const game = mode === 'bot' ? botGame() : settings;
+  const game = mode === 'bot' ? botGame() : { ...settings, ...pace() };
   if (!game) return ladder();
   cfg = game; screen = 'match';
-  app.innerHTML = `<section class="match"><canvas role="img" aria-label="Capkick"></canvas>${panel(1)}${panel(0)}<div class="banner" aria-live="polite"></div></section>`;
+  app.innerHTML = `<section class="match${cfg.mind ? ' mind' : ''}${mode === 'duo' ? ' duo' : ''}"><canvas role="img" aria-label="Capkick"></canvas>${panel(1)}${panel(0)}${cfg.mind ? `${mode === 'duo' ? planBar(1) : ''}${planBar(0)}` : ''}<div class="banner" aria-live="polite"></div></section>`;
   renderer = new Renderer($('canvas'));
   renderer.setKits(kits());
-  const m = game.m || createMatch({ rule: ruleById(cfg.rule), turnSeconds: cfg.turn, formations: [...cfg.forms], kickoff: Math.random() < 0.5 ? 0 : 1 });
+  const m = game.m || createMatch({ rule: ruleById(cfg.rule), turnSeconds: cfg.turn, formations: [...cfg.forms], kickoff: Math.random() < 0.5 ? 0 : 1, mind: cfg.mind || 0, seq: mode === 'duo' });
   if (mode === 'bot') { game.m = m; keep(); }
   g = {
     m,
-    prev: null, acc: 0, last: 0, paused: false, wait: KICKOFF_WAIT, drag: null, bot: null, sec: -1, overAt: 0,
+    prev: null, acc: 0, last: 0, paused: false, wait: KICKOFF_WAIT, drag: null, bot: null, shown: null, sec: -1, overAt: 0,
+    bars: [0, 1].map((s) => $(`[data-do=commit][data-s="${s}"]`)),
     ui: [0, 1].map((s) => { const p = $(`[data-side="${s}"]`); return { p, status: p.querySelector('.status'), score: p.querySelector('.score'), bar: p.querySelector('.bar > i'), clock: p.querySelector('.clock') }; }),
   };
   snapshot(); layout(); hud(true); play('whistle'); if (mode === 'bot' && !m.turns && !m.shots[0]) banner(`${t('league', { n: game.n })} · ${t(cfg.rule)}`);
@@ -200,7 +212,7 @@ function stop() {
 }
 function layout() {
   if (!g) return;
-  const top = g.ui[1].p.getBoundingClientRect(), bottom = g.ui[0].p.getBoundingClientRect(), all = $('.match').getBoundingClientRect();
+  const top = (g.bars[1]?.parentNode || g.ui[1].p).getBoundingClientRect(), bottom = (g.bars[0]?.parentNode || g.ui[0].p).getBoundingClientRect(), all = $('.match').getBoundingClientRect();
   renderer.resize({ top: top.bottom - all.top + 4, bottom: all.bottom - bottom.top + 4, side: 8 });
 }
 const snapshot = () => { g.prev = g.m.world.bodies.map((b) => ({ x: b.x, y: b.y, a: b.a })); };
@@ -211,30 +223,37 @@ function frame(now) {
   g.last = now;
   const m = g.m, events = [];
   if (!g.paused) {
-    if (g.wait > 0) g.wait -= dt;
+    if (g.wait > 0) { g.wait -= dt; if (g.wait <= 0 && g.shown) { g.shown = null; play('shot', 1); buzz(20); } }
     else {
       g.acc += dt;
       while (g.acc >= DT) { g.acc -= DT; snapshot(); tick(m, events); }
       if (m.phase === 'aim' && isBot(m.turn)) botTurn(dt);
+      if (mode === 'bot' && mayPlan(m, 1)) botPlan(dt, events);
     }
     if (events.length) handle(events);
     if (!g) return;
     hud();
   }
-  const aiming = m.phase === 'aim' && g.wait <= 0 && !g.paused;
+  const aiming = m.phase === 'aim' && g.wait <= 0 && !g.paused, me = planner();
   renderer.draw({
     bodies: m.world.bodies, prev: g.prev, k: g.acc / DT, dt: g.paused ? 0 : dt,
-    glow: aiming && !isBot(m.turn) && !g.drag ? m.turn : -1, aim: g.drag ? aimOf(g.drag) : g.bot?.aim || null,
+    glow: g.drag || g.wait > 0 || g.paused ? -1 : me >= 0 ? (m.mind === 1 && m.plans[me].length ? -1 : me) : aiming && !isBot(m.turn) ? m.turn : -1,
+    aim: g.drag ? aimOf(g.drag) : g.bot?.aim || null,
+    plans: g.shown || (me >= 0 ? m.plans[me].filter((p) => p.id !== g.drag?.id && !(g.drag && m.mind === 1)).map(arrow) : []),
   });
   if (m.phase === 'over' && !g.overAt) { g.overAt = 1; const run = g; setTimeout(() => { if (g === run) result(); }, 500); }
 }
+
+// Wer an diesem Gerät gerade planen darf (Mindbreaker), sonst -1.
+function planner() { const { m } = g; return mode === 'bot' ? (mayPlan(m, 0) ? 0 : -1) : m.phase === 'plan' ? m.turn : -1; }
+const arrow = (p) => { const v = Math.sqrt(p.x * p.x + p.y * p.y); return { id: p.id, ux: p.x / v, uy: p.y / v, p: v / V_MAX }; };
 
 function handle(events) {
   playHits(events); renderer.effects(events);
   for (const e of events) {
     if (e.type === 'kick' && e.v > 900) buzz(10);
     if (e.type === 'goal') {
-      const own = g.m.turn !== e.side;
+      const own = !g.m.mind && g.m.turn !== e.side;
       banner(t(own ? 'ownGoal' : 'goal'), true, e.side);
       play(isBot(e.side) ? 'sad' : 'goal'); buzz([30, 40, 60]);
       if (mode === 'bot') g.m.formations[1] = drawForm();          // der Bot stellt sich nach jedem Tor anders auf
@@ -242,7 +261,13 @@ function handle(events) {
     if (e.type === 'reset') { snapshot(); renderer.clearFx(); play('whistle'); g.wait = 0.35; }
     if (e.type === 'back') { snapshot(); play('back'); g.wait = 0.45; }
     if (e.type === 'timeout') { banner(t('timeout')); g.drag = null; play('tick'); }
-    if (e.type === 'lastShot') banner(t('lastShot'));
+    if (e.type === 'lastShot') banner(t(g.m.mind ? 'lastRound' : 'lastShot'));
+    if (e.type === 'next') { g.drag = null; g.sec = -1; banner(t('lookAway')); }
+    if (e.type === 'reveal') {                                          // kurz stehen lassen, damit man beide Pläne sieht
+      g.drag = null; g.bot = null; g.shown = g.m.plans.flat().map(arrow);
+      if (g.shown.length) { g.wait = REVEAL; play('reveal'); buzz([15, 60, 15]); } else g.shown = null;
+      keep();
+    }
     if (e.type === 'golden') banner(t('golden'));
     if (e.type === 'turn') { g.bot = null; g.sec = -1; keep(); }
     if (e.type === 'over') { play('final'); pay(e.side === 0); }
@@ -261,15 +286,16 @@ function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
 function hud(first = false) {
   const m = g.m;
   for (const s of [0, 1]) {
-    const u = g.ui[s], on = m.turn === s && (m.phase === 'aim' || m.phase === 'roll');
+    const planning = m.phase === 'plan', busy = mayPlan(m, s), u = g.ui[s], on = m.mind ? busy : m.turn === s && (m.phase === 'aim' || m.phase === 'roll');
     u.p.classList.toggle('on', on);
     setText(u.score, String(m.score[s]));
     const secs = Math.ceil(m.turnLeft * DT);
-    const label = !on || m.phase !== 'aim' ? '' : isBot(s) ? t('botTurn') : t(mode === 'bot' ? 'yourTurn' : 'theirTurn');
-    setText(u.status, label && m.turnTicks && !isBot(s) ? `${label} · ${secs}` : label);
-    u.p.classList.toggle('late', on && m.phase === 'aim' && m.turnTicks > 0 && secs <= 5);
-    u.bar.style.transform = `scaleX(${on && m.turnTicks ? (m.phase === 'aim' ? m.turnLeft / m.turnTicks : 0) : 0})`;
-    if (on && m.phase === 'aim' && m.turnTicks && secs !== g.sec) { if (secs <= 5 && secs > 0 && !isBot(s) && !first) play('tick'); g.sec = secs; }
+    const label = planning ? t(busy ? (isFoe(s) ? 'botPlans' : 'yourPlan') : m.done[s] ? 'ready' : 'lookOff') : !on || m.phase !== 'aim' ? '' : isBot(s) ? t('botTurn') : t(mode === 'bot' ? 'yourTurn' : 'theirTurn');
+    if (g.bars[s]) g.bars[s].disabled = !busy || g.wait > 0 || !m.plans[s].length;
+    setText(u.status, label && m.turnTicks && !isFoe(s) && (busy || !planning) ? `${label} · ${secs}` : label);
+    u.p.classList.toggle('late', on && (m.phase === 'aim' || planning) && m.turnTicks > 0 && secs <= 5);
+    u.bar.style.transform = `scaleX(${on && m.turnTicks ? (m.phase === 'aim' || planning ? m.turnLeft / m.turnTicks : 0) : 0})`;
+    if (on && (m.phase === 'aim' || planning) && !(planning && isFoe(s)) && m.turnTicks && secs !== g.sec) { if (secs <= 5 && secs > 0 && !isFoe(s) && !first) play('tick'); g.sec = secs; }
     if (m.rule.type === 'time') {
       const c = Math.ceil(m.clockLeft * DT);
       u.clock.hidden = s === 1 && mode === 'bot';
@@ -296,6 +322,25 @@ function botTurn(dt) {
   if (k >= 1.25) { const s = b.shot; g.bot = null; shoot(s.id, s.vx, s.vy, full); }
 }
 
+// Mindbreaker: der Bot überlegt im Hintergrund und meldet sich nach einer Weile fertig.
+function botPlan(dt, events) {
+  const b = (g.bot ||= { it: thinkPlan(g.m.world, 1, cfg.brain, g.m.mind), t: 0, at: 1.2 + Math.random() * 2.6, idea: null, list: null });
+  b.t += dt;
+  if (!b.list) {
+    const end = performance.now() + 7;
+    while (performance.now() < end) { const r = b.it.next(); b.idea = r.value; if (r.done || b.t > THINK_MAX) { b.list = [...b.idea]; break; } }
+  }
+  if (!b.list || b.t < b.at) return;
+  g.bot = null;
+  for (const s of b.list) plan(g.m, 1, s.id, s.vx, s.vy);
+  commit(g.m, 1, events);
+}
+function planDone(side) {
+  if (!g || g.paused || g.wait > 0 || !g.m.plans[side].length) return;
+  const ev = [];
+  if (commit(g.m, side, ev)) { g.drag = null; keep(); handle(ev); hud(); }
+}
+
 function shoot(id, vx, vy, power) {
   if (flick(g.m, id, vx, vy)) { play('shot', power); buzz(8 + Math.round(power * 14)); keep(); }
 }
@@ -306,11 +351,12 @@ function down(e) {
   unlockAudio();
   if (g.drag) { g.drag = null; return; }                         // zweiter Finger bricht ab
   const m = g.m;
-  if (g.paused || g.wait > 0 || m.phase !== 'aim' || isBot(m.turn)) return;
+  const me = m.mind ? planner() : m.phase === 'aim' && !isBot(m.turn) ? m.turn : -1;
+  if (g.paused || g.wait > 0 || me < 0) return;
   const p = renderer.toField(e.clientX, e.clientY);
   let best = null, bd = GRAB;
   for (const b of m.world.bodies) {
-    if (b.side !== m.turn) continue;
+    if (b.side !== me) continue;
     const d = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
     if (d < bd) { bd = d; best = b; }
   }
@@ -333,6 +379,7 @@ function up(e) {
   if (!g?.drag || e.pointerId !== g.drag.pid) return;
   move(e);
   const a = aimOf(g.drag); g.drag = null;
+  if (g.m.mind) { plan(g.m, planner(), a.id, a.ux * a.p * V_MAX, a.uy * a.p * V_MAX); play('tap'); keep(); hud(); return; }      // kein Zug = Pfeil löschen
   if (a.p > 0) shoot(a.id, a.ux * a.p * V_MAX, a.uy * a.p * V_MAX, a.p);
 }
 function cancel(e) { if (g?.drag && e.pointerId === g.drag.pid) g.drag = null; }
@@ -378,7 +425,7 @@ function result() {
   if (p.up || (!p.won && career.caps < reserveOf(n))) picked = 0;      // neue Liga bzw. eine leichtere vorschlagen
   if (p.up) play('rise'); else if (p.won) play('coins');
 }
-function howto() { sheet(`<h2>${t('howto')}</h2><ul>${[1, 2, 3, 4, 8, 5, 6, 7].map((i) => `<li>${t(`how${i}`)}</li>`).join('')}</ul><button class="btn main" data-do="close">${t('close')}</button>`); }
+function howto() { sheet(`<h2>${t('howto')}</h2><ul>${(mindOf() ? ['mind1', 'mind2', 'mind3', 4, 8, 6, 7] : [1, 2, 3, 4, 8, 5, 6, 7]).map((i) => `<li>${t(`how${i}`)}</li>`).join('')}</ul><button class="btn main" data-do="close">${t('close')}</button>`); }
 function options() {
   const row = (k, opts, cur) => `<div class="seg"><h2>${t(k)}</h2><div role="radiogroup" aria-label="${t(k)}">${opts.map(([v, l]) => `<button role="radio" aria-checked="${v === cur}" data-do="opt" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div></div>`;
   const onOff = [['on', t('on')], ['off', t('off')]];
@@ -397,8 +444,8 @@ app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-do]'); if (!b) return;
   unlockAudio();
   const { do: act, v, k, s } = b.dataset;
-  if (act !== 'spin' && act !== 'start') play('tap');
-  const acts = { home, spin, ladder, giveUp, pickLeague: () => pickLeague(Number(v)), setup: () => setup(v || mode), start, pause, resume, howto, settings: options, close: closeSheet, set: () => set(k, v), step: () => stepSide(k, Number(s), Number(v)), opt: () => setOption(k, v) };
+  if (act !== 'spin' && act !== 'start' && act !== 'commit') play('tap');
+  const acts = { home, spin, variant: () => variant(v), commit: () => planDone(Number(s)), ladder, giveUp, pickLeague: () => pickLeague(Number(v)), setup: () => setup(v || mode), start, pause, resume, howto, settings: options, close: closeSheet, set: () => set(k, v), step: () => stepSide(k, Number(s), Number(v)), opt: () => setOption(k, v) };
   acts[act]?.();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); if (g) keep(); } });

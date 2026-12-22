@@ -5,6 +5,7 @@ const KEY = 'ck_settings';
 export const DEFAULTS = {
   lang: '', sound: true, haptics: true,
   rule: 'g2', turn: 15,
+  variant: 'classic', moves: 1, plan: 30,          // Mindbreaker: Korken pro Runde (1 oder 5 = alle), Planungszeit
   teams: ['crown', 'bolt'], forms: ['diamond', 'square'],
 };
 

@@ -20,7 +20,7 @@ export function brainFor(skill, rng = Math.random) {
     sure: Math.round(5 * over(s, 0.3)),                    // spielt sichere statt glücklicher Schüsse
     reply: Math.round(8 * over(s, 0.4)),                   // denkt an die Antwort des Gegners
     refine: Math.round(70 * over(s, 0.55)),                // feilt an seinen besten Ideen
-    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2, push: Math.min(1, 0.2 + s * 1.8),   // ganz unten stupst er den Ball nur an
+    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2, push: Math.min(1, 0.2 + s * 1.8), busy: Math.min(1, 0.15 + s * 1.7),   // ganz unten stupst er den Ball nur an
   };
 }
 
@@ -70,10 +70,12 @@ function directShots(world, side) {
 
 const threat = (world, side) => directShots(world, side).reduce((m, s) => Math.max(m, s.value), 0);
 
-export function simulate(world, shot) {
-  const w = cloneWorld(world), b = w.bodies.find((o) => o.id === shot.id), ev = [];
-  b.vx = Math.round(Math.cos(shot.ang) * shot.p * V_MAX);
-  b.vy = Math.round(Math.sin(shot.ang) * shot.p * V_MAX);
+const speedOf = (s) => (s.vx === undefined ? [Math.round(Math.cos(s.ang) * s.p * V_MAX), Math.round(Math.sin(s.ang) * s.p * V_MAX)] : [s.vx, s.vy]);
+
+// Schuss ausprobieren; `extra` = weitere Schüsse, die gleichzeitig losgehen (Mindbreaker).
+export function simulate(world, shot, extra = []) {
+  const w = cloneWorld(world), ev = [];
+  for (const s of shot ? [...extra, shot] : extra) { const b = w.bodies.find((o) => o.id === s.id); [b.vx, b.vy] = speedOf(s); }
   for (let i = 0; i < 1700 && !atRest(w); i++) { step(w, ev); if (w.goal >= 0) return w; }
   clearGoals(w);
   return w;
@@ -130,7 +132,7 @@ export function* think(world, side, brain, rng = Math.random) {
   const rated = [];
   let best = null, n = 0;
   const test = (shot) => {
-    const w = simulate(world, shot), r = { shot, w, score: rate(w, side, brain) };
+    const w = simulate(world, shot, brain.extra), r = { shot, w, score: rate(w, side, brain) };
     rated.push(r); if (!best || r.score > best.score) best = r;
     return r;
   };
@@ -151,7 +153,7 @@ export function* think(world, side, brain, rng = Math.random) {
       let sum = r.score;
       for (let i = 0; i < brain.sure; i++) {
         const { vx, vy } = aimed(r.shot, brain, rng), v = Math.sqrt(vx * vx + vy * vy);
-        sum += rate(simulate(world, { id: r.shot.id, ang: Math.atan2(vy, vx), p: v / V_MAX }), side, brain);
+        sum += rate(simulate(world, { id: r.shot.id, ang: Math.atan2(vy, vx), p: v / V_MAX }, brain.extra), side, brain);
       }
       r.score = sum / (brain.sure + 1);
       yield aimed(top[0].shot, brain, rng);
@@ -171,5 +173,34 @@ export function* think(world, side, brain, rng = Math.random) {
 
 export function chooseShot(world, side, brain, rng) {
   const it = think(world, side, brain, rng);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+
+// Mindbreaker: ein Plan für eine Runde, in der beide gleichzeitig schießen. Gute Bots rechnen dabei oft
+// (nicht immer) mit dem naheliegenden Schuss des Gegners. Liefert Listen von Schüssen, höchstens `moves`.
+export function* thinkPlan(world, side, brain, moves, rng = Math.random) {
+  const likely = brain.reply && rng() < 0.25 + brain.reply * 0.06 ? directShots(world, 1 - side).sort((a, b) => b.value - a.value)[0] : null;
+  const extra = likely ? [{ id: likely.id, ang: likely.ang, p: 0.9 }] : [];
+  const it = think(world, side, { ...brain, extra }, rng), out = [];
+  for (;;) { const r = it.next(); if (r.done) { out.push(r.value); break; } yield [r.value]; }
+  if (moves < 2) return out;
+  const ball = ballOf(world), own = goalY(1 - side), tries = Math.max(3, Math.round(brain.shots / 9));
+  for (const d of world.bodies.filter((b) => b.side === side && b.id !== out[0].id).sort(() => rng() - 0.5)) {
+    if (rng() > brain.busy) continue;                     // schwache Bots vergessen die meisten Korken
+    const ideas = [null];                                 // stehen bleiben ist auch eine Idee
+    for (let i = 0; i < tries; i++) {
+      const back = rng() < 0.35, tx = back ? GX0 + rng() * (GX1 - GX0) : ball.x + (rng() - 0.5) * 160, ty = back ? own + (own ? -1 : 1) * 110 : ball.y + (rng() - 0.5) * 160;
+      const dist = Math.sqrt((tx - d.x) ** 2 + (ty - d.y) ** 2);
+      ideas.push({ id: d.id, ang: Math.atan2(ty - d.y, tx - d.x), p: Math.min(1, Math.sqrt(dist / 1000) * (0.8 + rng() * 0.4 * (back ? 0.5 : 1 + brain.push))) });
+    }
+    const rated = [];
+    for (const shot of ideas) { rated.push({ shot, score: rate(simulate(world, shot, [...extra, ...out]), side, brain) }); if (rated.length % 4 === 0) yield out; }
+    const shot = pick(rated.sort((a, b) => b.score - a.score), brain.temp, rng);
+    if (shot) out.push(aimed(shot, brain, rng));
+  }
+  return out;
+}
+export function choosePlan(world, side, brain, moves, rng) {
+  const it = thinkPlan(world, side, brain, moves, rng);
   for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
