@@ -22,7 +22,7 @@ export class Room {
   get log() { return logOf(this.game); }
   get cfg() {
     const { cfg: c } = this.game, { meta, seats } = this.r;
-    return { n: meta.league, rule: meta.rule, turn: meta.turn, teams: [c.t0, c.t1], forms: [c.f0, c.f1], kickoff: c.ko, names: [0, 1].map((s) => seats[s]?.name || '') };
+    return { n: meta.league, rule: meta.rule, turn: meta.turn, mind: meta.mind, teams: [c.t0, c.t1], forms: [c.f0, c.f1], kickoff: c.ko, names: [0, 1].map((s) => seats[s]?.name || '') };
   }
 
   see(r) {
@@ -45,6 +45,7 @@ export class Room {
     if (!ok) this.end(this.seat, 'void');
     return ok ? m : newMatch(this.cfg);
   }
+  doneOf(n, s) { return this.game?.done?.[n]?.[s]; }                    // Ticks, nach denen der Plan stand (Mindbreaker)
   send(entry) { return net.write(this.code, `games/${this.k}/log/${entry.n}`, entry); }
   end(by, why) { return net.write(this.code, `games/${this.k}/end`, { by, why }); }
 

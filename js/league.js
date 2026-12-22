@@ -51,7 +51,7 @@ export function drawOpponent(n, myTeam, rng = Math.random) {
 
 // caps = Kronkorken, max = höchste freie Liga, form = letzte Partien in Liga `max` (W/L),
 // ready = Form für den Aufstieg ist geschafft (verfällt nicht), open = laufende Partie mit schon bezahltem Einsatz.
-export const newCareer = () => ({ caps: 0n, max: 1, form: '', ready: false, games: 0, wins: 0, open: null });
+export const newCareer = () => ({ caps: 0n, max: 1, form: '', ready: false, games: 0, wins: 0, open: null, net: null });
 
 export function parseCareer(raw) {
   const c = newCareer();
@@ -66,6 +66,8 @@ export function parseCareer(raw) {
     if (o.open.m?.world?.bodies?.length === 11 && o.open.brain && o.open.teams?.length === 2) c.open = o.open;
     else c.caps += stakeOf(o.open.n);                     // unbrauchbarer Stand: Einsatz zurück
   }
+  const s = o.net;                                        // Platz an einem Online-Tisch, Einsatz liegt schon dort
+  if (s && /^\d{6}$/.test(s.code) && (s.seat === 0 || s.seat === 1) && int(s.n, 1) === s.n && int(s.k, 1) === s.k) c.net = { code: s.code, seat: s.seat, n: s.n, k: s.k };
   return c;
 }
 export const dumpCareer = (c) => JSON.stringify({ ...c, caps: String(c.caps) });
@@ -93,6 +95,24 @@ export function settle(c, won) {
   promote(c);
   return { n, won, delta: won ? prizeOf(n) : -stakeOf(n), up: c.max > before ? c.max : 0 };
 }
+
+// Online: Einsatz auf den Tisch legen und nach der Partie abrechnen ('won', 'lost' oder 'void' = Einsatz zurück).
+export function sit(c, seat) {
+  if (c.net || c.caps < stakeOf(seat.n)) return false;
+  c.caps -= stakeOf(seat.n); c.net = seat;
+  return true;
+}
+export function cashNet(c, res) {
+  if (!c.net) return null;
+  const { n } = c.net, before = c.max;
+  c.net = null;
+  if (res !== 'lost') c.caps += stakeOf(n);
+  if (res === 'won') c.caps += prizeOf(n);
+  promote(c);
+  return { n, res, won: res === 'won', delta: res === 'won' ? prizeOf(n) : res === 'lost' ? -stakeOf(n) : 0n, up: c.max > before ? c.max : 0 };
+}
+// Höchster Tisch, den man sich online leisten kann. Dafür muss die Liga nicht frei sein.
+export function topTable(c) { let n = 1; while (stakeOf(n + 1) <= c.caps) n++; return n; }
 
 export const streak = (c) => c.form.match(/W*$/)[0].length;
 export const winsIn = (c) => c.form.split('W').length - 1;

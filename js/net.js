@@ -48,16 +48,23 @@ export async function openRoom(table, seat) {
   for (let i = 0; ; i++) {
     const code = String(100000 + Math.floor(Math.random() * 900000));
     try {
-      await ask(fb.update(at(code), { meta: { ...table, host: fb.uid, v: PROTO, at: fb.serverTimestamp() }, 'seats/0': { ...seat, uid: fb.uid, ready: 0 } }));
+      await ask(fb.update(at(code), { meta: { ...table, host: fb.uid, v: PROTO, at: fb.serverTimestamp() }, 'seats/0': { ...seat, uid: fb.uid, ready: 1 } }));
       return code;
     } catch (e) { if (e.kind !== 'rules' || i >= 3) throw e; }             // Code vergeben: nächster Versuch
   }
 }
-export const dropRoom = (code) => fb.remove(at(code)).catch(() => {});
-export const takeSeat = (code, seat) => ask(fb.set(at(code, 'seats/1'), { ...seat, uid: fb.uid, ready: 0 }));
+export const dropRoom = (code) => fb.update(fb.ref(fb.base, 'capkick'), { [`rooms/${code}`]: null, [`plans/${code}`]: null }).then(() => true, () => false);
+export const takeSeat = (code, seat) => ask(fb.set(at(code, 'seats/1'), { ...seat, uid: fb.uid, ready: 1 }));
 
 // true = angenommen, false = abgelehnt (jemand war schneller). Ohne Netz wartet der Aufruf, bis es wieder da ist.
 export const write = (code, path, value) => fb.set(at(code, path), value).then(() => true, () => false);
+
+// Mindbreaker: Plan verdeckt ablegen und im selben Schreibvorgang „fertig“ melden. Lesbar wird er erst, wenn beide da sind.
+export const writePlan = (code, k, n, seat, text, ticks) => fb.update(fb.ref(fb.base, 'capkick'), { [`plans/${code}/${k}/${n}/${seat}`]: text, [`rooms/${code}/games/${k}/done/${n}/${seat}`]: ticks }).then(() => true, () => false);
+export const readPlans = (code, k, n) => Promise.all([0, 1].map(async (s) => (await ask(fb.get(fb.ref(fb.base, `capkick/plans/${code}/${k}/${n}/${s}`)))).val() ?? ''));
+
+// Nach längerer Zeit im Hintergrund ist die alte Leitung oft tot, ohne dass es jemand merkt: neu aufbauen.
+export const redial = () => { if (fb) { fb.goOffline(fb.base); fb.goOnline(fb.base); } };
 
 // Raum beobachten und selbst als anwesend gelten. Rückgabe beendet beides.
 export function watch(code, seat, onRoom) {

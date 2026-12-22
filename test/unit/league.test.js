@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent, drawForm, goalsOf, ruleOf } from '../../js/league.js';
+import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent, drawForm, goalsOf, ruleOf, sit, cashNet, topTable } from '../../js/league.js';
 import { TEXT } from '../../js/i18n.js';
 import { kickoffBodies } from '../../js/match.js';
 import { ruleById } from '../../js/config.js';
@@ -96,4 +96,15 @@ test('zufällige Aufstellungen: eigene Hälfte, Torwart hinten, frei vom Mittelk
     for (const o of b.slice(6)) { assert.ok(o.y >= 36 && o.y < 550 - 36 && o.x >= 36 && o.x <= 664, `${s}: ${o.x}/${o.y}`); assert.ok(Math.hypot(o.x - 350, o.y - 550) >= 147, `${s} Mittelkreis`); }
     for (let i = 0; i < 11; i++) for (let j = i + 1; j < 11; j++) assert.ok(Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) > b[i].r + b[j].r, `${s}: ${i}/${j}`);
   }
+});
+
+test('Online-Tisch: Einsatz liegt auf dem Tisch, Sieg verdoppelt, Abbruch gibt ihn zurück', () => {
+  const c = { ...newCareer(), caps: 60n, max: 2 }, seat = { code: '123456', seat: 1, n: 5, k: 1 };
+  assert.equal(topTable(c), 5); assert.ok(sit(c, seat)); assert.equal(c.caps, 10n); assert.ok(!sit(c, { ...seat, n: 1 }), 'nur ein Tisch');
+  assert.deepEqual(parseCareer(dumpCareer(c)), c, 'übersteht das Schließen');
+  assert.equal(cashNet(c, 'void').delta, 0n); assert.equal(c.caps, 60n); assert.equal(cashNet(c, 'won'), null, 'nur einmal');
+  sit(c, seat); assert.equal(cashNet(c, 'won').delta, 50n); assert.equal(c.caps, 110n); assert.equal(c.max, 3, 'Kronkorken zählen für den Aufstieg');
+  sit(c, seat); assert.equal(cashNet(c, 'lost').delta, -50n); assert.equal(c.caps, 60n); assert.equal(c.games, 0);
+  assert.ok(!sit(c, { ...seat, n: 6 })); sit(c, { ...seat, n: 1 }); assert.equal(cashNet(c, 'won').delta, 1n);
+  assert.equal(parseCareer({ caps: '5', net: { code: 'x', seat: 3 } }).net, null);
 });
