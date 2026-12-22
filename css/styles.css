@@ -132,7 +132,8 @@ h1, h2, .score, .banner, .final, .btn { font-stretch: 122%; font-weight: 850; le
 .banner.show { opacity: 1; transform: translateY(-50%); }
 .banner.flip { transform: translateY(-50%) rotate(180deg); }
 .banner.show:not(.big) { width: fit-content; margin: 0 auto; padding: 12px 20px; border-radius: 16px; background: var(--deep); }
-.banner.big { font-size: clamp(64px, 23vw, 128px); font-weight: 900; letter-spacing: -.05em; color: var(--lemon); -webkit-text-stroke: 14px var(--deep); paint-order: stroke fill; }
+.banner.big { font-size: clamp(64px, 23vw, 128px); font-weight: 900; letter-spacing: -.05em; color: var(--lemon); -webkit-text-stroke: .14em var(--deep); paint-order: stroke fill; white-space: nowrap; }
+.banner span { display: inline-block; }
 
 /* Mindbreaker */
 .tag { margin-left: auto; flex: none; background: var(--lemon); color: var(--ink); border-radius: 10px; padding: 5px 10px; font-weight: 750; font-size: 14px; }

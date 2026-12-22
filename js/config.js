@@ -58,4 +58,4 @@ export function kitsFor(idA, idB) {
 }
 
 // Sichtbar in den Einstellungen. Muss zu package.json und sw.js passen (Test).
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
