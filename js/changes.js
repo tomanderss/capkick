@@ -1,6 +1,7 @@
 // changes.js — „Was ist neu“, neueste Version zuerst. Jede Version, die Spieler bemerken, bekommt hier einen Eintrag
 // (Test: der oberste gehört zu VERSION). Kurz und aus Sicht der Spieler, in allen Sprachen.
 export const CHANGES = [
+  { v: '0.5.1', de: ['„Eigentor!“ steht wieder ganz und mittig auf dem Bildschirm'], en: ['“Own goal!” is centred and fits the screen again'] },
   { v: '0.5.0', de: ['Online gegen Freunde: Raum öffnen, Link oder Code schicken, auch mit Einsatz, Mindbreaker und Revanche', 'Mindbreaker hat eigene Ligen mit eigenem Aufstieg', 'Der Bot wählt jedes Mal zufällig eine der sechs Formationen', 'Versionsnummer, Update-Suche und dieser Verlauf in den Einstellungen'],
     en: ['Play friends online: open a room, send the link or code, with stakes, Mindbreaker and rematches', 'Mindbreaker has its own leagues and promotions', 'The bot picks one of the six formations at random every time', 'Version number, update check and this history in the settings'] },
   { v: '0.4.0', de: ['Neue Spielart Mindbreaker: Beide planen gleichzeitig, dann schießen alle geplanten Korken zusammen', 'Ein Korken pro Runde oder alle, Planungszeit einstellbar'],

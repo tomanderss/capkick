@@ -301,7 +301,12 @@ function handle(events) {
 let bannerTimer = 0;
 function banner(text, big = false, side = -1) {
   const el = $('.banner'); if (!el) return;
-  el.textContent = text; el.className = `banner show${big ? ' big' : ''}${side === 1 && mode === 'duo' ? ' flip' : ''}`;
+  el.innerHTML = '<span></span>'; el.firstChild.textContent = text; el.style.fontSize = '';
+  el.className = `banner show${big ? ' big' : ''}${side === 1 && mode === 'duo' ? ' flip' : ''}`;
+  if (big) {                                                            // lange Wörter („Eigentor!“) so weit verkleinern, dass sie ganz draufpassen
+    const fit = (el.clientWidth - 48) / el.firstChild.offsetWidth;
+    if (fit < 1) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * fit)}px`;
+  }
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => { el.className = 'banner'; }, big ? 1700 : 1300);
 }
