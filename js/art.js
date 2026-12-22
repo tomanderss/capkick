@@ -71,3 +71,6 @@ export function capSVG(kit, cls = '') {
     + `<circle r=".8" fill="${kit.base}"/><circle r=".69" fill="none" stroke="${kit.ink}" stroke-width=".045"/><g transform="scale(.047)">${crest}</g></g>`
     + '<path d="M-.79,-.3A.845,.845 0 0 1 -.3,-.79" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".07" stroke-linecap="round"/></svg>';
 }
+
+// Währung: ein blanker Kronkorken.
+export const coinSVG = () => `<svg class="coin" viewBox="-1.04 -1.04 2.08 2.08" aria-hidden="true"><path d="${TEETH}" fill="#D79A00"/><circle r=".78" fill="#FFD83D"/><circle r=".5" fill="none" stroke="#D79A00" stroke-width=".13"/></svg>`;
