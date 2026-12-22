@@ -20,5 +20,6 @@ test('Offline-Liste: jede Datei steht drin und existiert', () => {
   for (const f of list) assert.ok(existsSync(new URL(f, root)), f);
   for (const d of ['js', 'css', 'icons']) for (const f of readdirSync(new URL(d, root))) assert.ok(list.includes(`${d}/${f}`), `${d}/${f} fehlt in sw.js`);
   for (const i of JSON.parse(read('manifest.json')).icons) assert.ok(list.includes(i.src), i.src);
+  assert.match(read('sw.js'), /cache: 'reload'/, 'Update darf keine zwischengespeicherten Dateien übernehmen');
   assert.ok(read('sw.js').includes(`capkick-${JSON.parse(read('package.json')).version}`), 'Version in sw.js und package.json gleich halten');
 });

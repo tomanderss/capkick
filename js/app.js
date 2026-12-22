@@ -410,6 +410,8 @@ $rotate();
 home();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Neue Version übernommen: sofort zeigen, aber nie eine Partie oder Auswahl unterbrechen.
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (screen === 'home' && !$('.sheet')) location.reload(); }, { once: true });
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.__ck = { get g() { return g; }, get renderer() { return renderer; }, get screen() { return screen; }, settings, career, save: () => saveCareer(career), ladder, R_DISC };
 }
