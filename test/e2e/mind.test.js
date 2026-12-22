@@ -29,7 +29,7 @@ test('gegen den Bot: planen, ändern, löschen, fertig, beide schießen im selbe
 });
 
 test('alle Korken: fünf Pfeile, laufende Planung übersteht das Neuladen', async () => {
-  const p = await go({ ...mind(5), career: { caps: '100', max: 4 } });
+  const p = await go({ ...mind(5), career: { caps: '100', max: 1, mind: { max: 4 } } });
   for (const id of [1, 2, 3, 4, 5]) await pull(p, id, 0, 40 + id * 10);
   assert.equal(await match(p, (m) => m.plans[0].length), 5);
   await p.reload(); await p.click('[data-do=ladder]'); await p.click('.start'); await ready(p);

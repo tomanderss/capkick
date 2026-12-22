@@ -18,3 +18,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci
       - run: npm run test:e2e
+  online:                                                    # zwei Browser gegen den Firebase-Emulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm install --global firebase-tools@14.27.0
+      - run: npm run test:online

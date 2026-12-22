@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stakeOf, prizeOf, skillOf, placeOf, PLACES, newCareer, parseCareer, dumpCareer, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formatCaps, drawOpponent, drawForm, goalsOf, ruleOf, sit, cashNet, topTable } from '../../js/league.js';
 import { TEXT } from '../../js/i18n.js';
-import { kickoffBodies } from '../../js/match.js';
-import { ruleById } from '../../js/config.js';
+import { FORMATIONS, ruleById } from '../../js/config.js';
 import { mulberry32 } from '../../js/bot.js';
 
 const play = (c, n, won) => { assert.ok(enter(c, n, {}), `Liga ${n}`); return settle(c, won); };
@@ -78,8 +77,8 @@ test('Zahlen sind lesbar und werden nie aufgerundet', () => {
 
 test('Gegner wechseln, sehen nie aus wie man selbst, jeder Ort hat einen Namen', () => {
   const seen = new Set();
-  for (let i = 0; i < 80; i++) { const o = drawOpponent(20, 'crown'); assert.notEqual(o.team, 'crown'); assert.ok(Math.abs(o.skill - skillOf(20)) <= 0.036); seen.add(o.form.join()); }
-  assert.equal(seen.size, 80, 'nie zweimal dieselbe Aufstellung');
+  for (let i = 0; i < 80; i++) { const o = drawOpponent(20, 'crown'); assert.notEqual(o.team, 'crown'); assert.ok(Math.abs(o.skill - skillOf(20)) <= 0.036); seen.add(o.form); }
+  assert.equal(seen.size, FORMATIONS.length, 'alle Formationen kommen vor');
   for (const p of PLACES) for (const l of Object.keys(TEXT)) assert.ok(TEXT[l][p], `${p} ${l}`);
   assert.equal(placeOf(1), PLACES[0]); assert.equal(placeOf(9999), PLACES.at(-1));
 });
@@ -89,13 +88,21 @@ test('nötige Tore steigen mit der Liga: 2, 3, 4', () => {
   for (let n = 1; n < 60; n++) assert.equal(ruleById(ruleOf(n)).target, goalsOf(n));
 });
 
-test('zufällige Aufstellungen: eigene Hälfte, Torwart hinten, frei vom Mittelkreis, nichts überlappt', () => {
-  for (let s = 0; s < 400; s++) {
-    const b = kickoffBodies(['diamond', drawForm(mulberry32(s))]);
-    assert.equal(b.length, 11); assert.ok(b[6].y < 90 && Math.abs(b[6].x - 350) < 40, 'Torwart');
-    for (const o of b.slice(6)) { assert.ok(o.y >= 36 && o.y < 550 - 36 && o.x >= 36 && o.x <= 664, `${s}: ${o.x}/${o.y}`); assert.ok(Math.hypot(o.x - 350, o.y - 550) >= 147, `${s} Mittelkreis`); }
-    for (let i = 0; i < 11; i++) for (let j = i + 1; j < 11; j++) assert.ok(Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) > b[i].r + b[j].r, `${s}: ${i}/${j}`);
-  }
+test('Bot-Formation: zufällig eine der vorhandenen, nie zweimal hintereinander', () => {
+  const rng = mulberry32(4), count = {}; let last = '';
+  for (let i = 0; i < 600; i++) { const f = drawForm(rng, last); assert.ok(FORMATIONS.some((x) => x.id === f)); assert.notEqual(f, last); count[f] = (count[f] || 0) + 1; last = f; }
+  assert.ok(Object.values(count).length === FORMATIONS.length && Object.values(count).every((n) => n > 60), JSON.stringify(count));
+});
+
+test('Mindbreaker: eigene Leiter, gemeinsamer Vorrat, Form zählt ab Liga 1', () => {
+  const c = parseCareer({ caps: '1000', max: 7, form: 'WW' }), m = c.mind;
+  assert.deepEqual([m.max, m.caps, suggest(m)], [1, 1000n, 1]); assert.ok(!canPlay(m, 2));
+  play(m, 1, false); assert.equal(m.max, 1, 'Niederlage macht nichts frei'); play(m, 1, true); play(m, 1, true); assert.equal(m.max, 1);
+  assert.equal(play(m, 1, true).up, 2); assert.equal(c.caps, 1003n); assert.deepEqual([c.max, c.form, c.games], [7, 'WW', 0], 'klassisch bleibt unberührt');
+  play(m, 2, true); assert.equal(c.caps, 1008n); play(c, 7, true); assert.equal(m.caps, 1258n); assert.equal(m.form, 'W');
+  assert.ok(enter(c, 5, {})); assert.ok(enter(m, 2, {}), 'in beiden Spielarten darf eine Partie offen sein'); assert.equal(c.caps, 1203n);
+  const back = parseCareer(dumpCareer({ ...c, open: null })); assert.deepEqual([back.mind.max, back.mind.form, back.caps, back.mind.open], [2, 'W', 1208n, null], 'unlesbare Partie: Einsatz zurück');
+  back.mind.caps += 1n; assert.equal(back.caps, 1209n);
 });
 
 test('Online-Tisch: Einsatz liegt auf dem Tisch, Sieg verdoppelt, Abbruch gibt ihn zurück', () => {

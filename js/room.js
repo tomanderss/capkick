@@ -7,7 +7,7 @@ import { sit, cashNet } from './league.js';
 
 export class Room {
   constructor(code, seat, career, { keep, change, aim }) {
-    Object.assign(this, { code, seat, career, keep, change, aim, r: null, k: career.net?.k || 1, since: 0, offs: [], asked: 0 });
+    Object.assign(this, { code, seat, career, keep, change, aim, r: null, k: career.net?.k || 1, since: 0, offs: [], asked: 0, pending: 0 });
   }
   open() {
     this.since = net.serverNow();
@@ -46,8 +46,11 @@ export class Room {
     return ok ? m : newMatch(this.cfg);
   }
   doneOf(n, s) { return this.game?.done?.[n]?.[s]; }                    // Ticks, nach denen der Plan stand (Mindbreaker)
-  send(entry) { return net.write(this.code, `games/${this.k}/log/${entry.n}`, entry); }
-  end(by, why) { return net.write(this.code, `games/${this.k}/end`, { by, why }); }
+  // Firebase zeigt eigene Schreibvorgänge sofort an, auch wenn der Server sie danach ablehnt. Solange einer
+  // unbestätigt ist (`pending`), darf nichts abgerechnet werden.
+  track(p) { this.pending++; return p.then((ok) => { this.pending--; this.change(); return ok; }); }
+  send(entry) { return this.track(net.write(this.code, `games/${this.k}/log/${entry.n}`, entry)); }
+  end(by, why) { return this.track(net.write(this.code, `games/${this.k}/end`, { by, why })); }
 
   // Sekunden, bis der verschwundene Mitspieler verliert. Wer selbst gerade erst kommt, wartet auch die volle Zeit.
   awayLeft() {

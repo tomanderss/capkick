@@ -56,3 +56,6 @@ export function kitsFor(idA, idB) {
   const a = teamById(idA), b = teamById(idB);
   return colorDistance(a.base, b.base) < 190 ? [a, awayKit(b)] : [a, b];
 }
+
+// Sichtbar in den Einstellungen. Muss zu package.json und sw.js passen (Test).
+export const VERSION = '0.5.0';

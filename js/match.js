@@ -51,7 +51,7 @@ export function flick(m, id, vx, vy) {
   m.phase = 'roll'; m.rollTicks = 0;
   return true;
 }
-function limit(vx, vy) {
+export function limit(vx, vy) {
   let x = Math.round(vx), y = Math.round(vy);
   const v = Math.sqrt(x * x + y * y);
   if (!(v >= 1)) return null;

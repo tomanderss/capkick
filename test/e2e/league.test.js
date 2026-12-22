@@ -75,3 +75,12 @@ test('Korken im Tor kommt sofort zurück aufs Feld', async () => {
   const d = await match(p, (m) => m.world.bodies[1]); assert.ok(d.y > 200 && d.x < 240, `${d.x}/${d.y}`);
   assert.deepEqual(p.errors, []);
 });
+
+test('Mindbreaker hat eigene Ligen: eigener Stand, eigene laufende Partie, gleiche Kronkorken', async () => {
+  const p = await app.open({ career: { caps: '1000', max: 7 } }); await p.click('[data-do=variant][data-v=mind]'); await p.click('[data-do=ladder]');
+  assert.match(await p.textContent('.ladder h1'), /Mindbreaker/); assert.equal(await p.locator('.rung:not(.shut)').count(), 1); assert.match(await p.textContent('.wallet'), /1\.000/); assert.match(await p.textContent('.promo'), /3 Siege in Folge/);
+  await p.click('.start'); await p.waitForFunction(() => window.__ck.g?.wait <= 0); await p.click('.pause'); await p.click('.sheet [data-do=ladder]'); await p.click('[data-do=home]');
+  assert.match(await p.textContent('.home [data-do=ladder]'), /Partie läuft/); await p.click('[data-do=variant][data-v=classic]'); assert.match(await p.textContent('.home [data-do=ladder]'), /1\.000/);
+  await p.click('[data-do=ladder]'); assert.equal(await p.locator('.rung:not(.shut)').count(), 7); await p.reload();
+  assert.deepEqual(await p.evaluate(() => [window.__ck.career.open, window.__ck.career.mind.open.n, window.__ck.career.mind.open.mind]), [null, 1, 1]); assert.deepEqual(p.errors, []);
+});

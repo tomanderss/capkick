@@ -1,6 +1,6 @@
 // net.js — Verbindung zu Firebase (Realtime Database + Anmeldung). Wird erst geladen, wenn jemand online spielt.
 // Gleiches Projekt und gleiche Anmeldung wie Coop Number Games, eigener Bereich `capkick/`.
-// Die Werte unten sind öffentlich; geschützt wird über die Regeln in firebase/capkick.rules.json.
+// Die Werte unten sind öffentlich; geschützt wird über die Regeln in firebase/database.rules.json.
 import { PROTO } from './online.js';
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);     // Entwicklung und Tests: immer der Emulator
