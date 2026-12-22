@@ -1,6 +1,6 @@
 // bot.js — Computergegner. Er probiert Schüsse in derselben Physik aus, die auch das Spiel benutzt,
 // bewertet das Ergebnis und verzieht je nach Stufe mehr oder weniger.
-import { W, H, GX0, GX1, R_BALL, R_DISC, V_MAX, cloneWorld, step, atRest, ballOf } from './physics.js';
+import { W, H, GX0, GX1, R_BALL, R_DISC, V_MAX, cloneWorld, step, atRest, clearGoals, ballOf } from './physics.js';
 
 const mix = (a, b, s) => a * (b / a) ** s;                 // gleichmäßige Steigerung (jede Liga um denselben Faktor)
 const over = (s, from) => Math.max(0, (s - from) / (1 - from));
@@ -10,15 +10,17 @@ const over = (s, from) => Math.max(0, (s - from) / (1 - from));
 export function brainFor(skill, rng = Math.random) {
   const s = Math.max(0, Math.min(1, skill));
   return {
-    shots: Math.round(mix(9, 260, s)),                     // so viele Schüsse probiert er im Kopf
+    shots: Math.round(mix(4, 260, s)),                     // so viele Schüsse probiert er im Kopf
     discs: Math.min(5, 2 + Math.floor(s * 6)),             // so viele seiner Korken überblickt er
-    aim: mix(0.2, 0.006, s), power: mix(0.3, 0.02, s),   // Streuung bei Richtung und Kraft
-    temp: mix(90, 5, s),                                   // wie oft er eine schlechtere Idee nimmt (nie 0)
+    aim: mix(0.17, 0.006, s ** 1.5), power: mix(0.2, 0.02, s),   // Streuung bei Richtung und Kraft
+    temp: mix(300, 5, s),                                  // wie oft er eine schlechtere Idee nimmt (nie 0)
+    plan: Math.min(0.6, 0.1 + s * 1.6),                    // Anteil durchdachter Schüsse Richtung Tor, der Rest geht nur auf den Ball
+    keen: Math.min(1, 0.04 + s * 3),                       // ganz unten übersieht er seine Torchancen
     defend: Math.min(1, s * 1.7),
     sure: Math.round(5 * over(s, 0.3)),                    // spielt sichere statt glücklicher Schüsse
     reply: Math.round(8 * over(s, 0.4)),                   // denkt an die Antwort des Gegners
     refine: Math.round(70 * over(s, 0.55)),                // feilt an seinen besten Ideen
-    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2,
+    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2, push: Math.min(1, 0.2 + s * 1.8),   // ganz unten stupst er den Ball nur an
   };
 }
 
@@ -72,12 +74,13 @@ export function simulate(world, shot) {
   const w = cloneWorld(world), b = w.bodies.find((o) => o.id === shot.id), ev = [];
   b.vx = Math.round(Math.cos(shot.ang) * shot.p * V_MAX);
   b.vy = Math.round(Math.sin(shot.ang) * shot.p * V_MAX);
-  for (let i = 0; i < 1700 && !atRest(w); i++) { step(w, ev); if (w.goal >= 0) break; }
+  for (let i = 0; i < 1700 && !atRest(w); i++) { step(w, ev); if (w.goal >= 0) return w; }
+  clearGoals(w);
   return w;
 }
 
-function rate(w, side, { defend, risk }) {
-  if (w.goal >= 0) return w.goal === side ? 1000 - w.steps * 0.02 : -1000;
+function rate(w, side, { defend, risk, keen }) {
+  if (w.goal >= 0) return w.goal === side ? 1000 * keen - w.steps * 0.02 : -1000;
   const ball = ballOf(w), gx = W / 2;
   const far = (y) => Math.sqrt((ball.x - gx) ** 2 + (ball.y - y) ** 2);
   let s = (far(goalY(1 - side)) - far(goalY(side))) * 0.12;
@@ -114,14 +117,15 @@ export function* think(world, side, brain, rng = Math.random) {
     .sort((a, b) => a.d - b.d).slice(0, brain.discs).map((o) => o.b);
   const shots = [];
   for (const s of directShots(world, side).filter((s) => own.some((b) => b.id === s.id)).sort((a, b) => b.value - a.value)) {
-    for (const p of [1, 0.72, 0.5]) shots.push({ id: s.id, ang: s.ang + (rng() - 0.5) * 0.012, p: p - rng() * 0.1 });
+    for (const p of [1, 0.72, 0.5]) shots.push({ id: s.id, ang: s.ang + (rng() - 0.5) * 0.012, p: p - rng() * 0.1 - 0.35 * (1 - brain.push) * p });
   }
-  shots.length = Math.min(shots.length, Math.round(brain.shots * 0.6));
+  shots.length = Math.min(shots.length, Math.round(brain.shots * brain.plan));
   while (shots.length < brain.shots) {                    // dazu gestreute Schüsse Richtung Ball
     const d = own[Math.floor(rng() * own.length)];
     const dist = Math.sqrt((ball.x - d.x) ** 2 + (ball.y - d.y) ** 2) || 1;
+    const reach = Math.min(0.9, Math.sqrt(dist / 1000) + 0.08 * (1 - brain.push));      // so viel Kraft braucht es bis zum Ball
     const wide = rng() < 0.15 * Math.min(1, brain.defend) ? 3.1 : Math.min(1, 60 / dist);
-    shots.push({ id: d.id, ang: Math.atan2(ball.y - d.y, ball.x - d.x) + (rng() * 2 - 1) * wide, p: 0.3 + rng() * 0.7 });
+    shots.push({ id: d.id, ang: Math.atan2(ball.y - d.y, ball.x - d.x) + (rng() * 2 - 1) * wide, p: reach + rng() * (1 - reach) * brain.push });
   }
   const rated = [];
   let best = null, n = 0;

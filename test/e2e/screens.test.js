@@ -40,7 +40,7 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [768, 1024]]) {
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.rung, .rung span, .rung small')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent)), []);
       assert.ok(await p.evaluate(() => document.querySelector('.rungs').clientHeight) >= 150, 'Leiter zu niedrig');
       await begin2(p);
-      await openGoal(p, 0); await p.evaluate(() => { window.__ck.g.m.score = [1, 1]; }); await pull(p, 1, 0, 150);
+      await openGoal(p, 0); await p.evaluate(() => { window.__ck.g.m.score = [3, 1]; }); await pull(p, 1, 0, 150);
       await p.waitForSelector('.result .gain');
       assert.deepEqual(await inside(p, '.result .card, .result button, .result h2, .result p, .result .gain'), [], `Ergebnis ${locale}`);
       assert.deepEqual(p.errors, []);
@@ -52,12 +52,14 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [768, 1024]]) {
 test('Auswahl bleibt nach dem Neuladen, Sprache lässt sich umstellen', async () => {
   const p = await app.open();
   await p.click('[data-do=ladder]'); await p.click('[data-do=setup]');
+  assert.equal(await p.locator('[data-k=rule]').count(), 0, 'gegen den Bot bestimmt die Liga die Tore');
+  await p.click('.start'); await p.click('[data-do=home]'); await p.click('[data-do=setup][data-v=duo]');
   await p.click('[data-k=rule][data-v=g3]'); await p.click('[data-k=turnTime][data-v="30"]');
   await p.click('[data-k=team][data-s="0"][data-v="1"]');
-  await p.reload(); await p.click('[data-do=ladder]'); await p.click('[data-do=setup]');
+  await p.reload(); await p.click('[data-do=setup][data-v=duo]');
   assert.deepEqual(await p.$$eval('.seg [aria-checked=true]', (e) => e.map((x) => x.dataset.v)), ['g3', '30']);
   assert.equal(await p.evaluate(() => window.__ck.settings.teams[0]), 'lemon');
-  await p.click('.start'); await p.click('[data-do=home]'); await p.click('[data-do=settings]'); await p.click('[data-k=language][data-v=en]');
+  await p.click('[data-do=home]'); await p.click('[data-do=settings]'); await p.click('[data-k=language][data-v=en]');
   assert.match(await p.textContent('.home'), /Play the bot/);
 });
 

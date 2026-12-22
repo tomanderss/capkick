@@ -5,6 +5,7 @@ export const RULES = [
   { id: 'g2', type: 'goals', target: 2 },
   { id: 'g3', type: 'goals', target: 3 },
   { id: 't3', type: 'time', ms: 180000 },
+  { id: 'g4', type: 'goals', target: 4, liga: true },         // nur in den Ligen
 ];
 export const ruleById = (id) => RULES.find((r) => r.id === id) || RULES[1];
 

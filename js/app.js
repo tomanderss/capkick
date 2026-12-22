@@ -3,7 +3,7 @@ import { DT, V_MAX, R_DISC } from './physics.js';
 import { RULES, ruleById, TURN_SECONDS, FORMATIONS, TEAMS, formationById, kitsFor } from './config.js';
 import { createMatch, flick, tick, kickoffBodies } from './match.js';
 import { think, brainFor } from './bot.js';
-import { stakeOf, prizeOf, placeOf, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formNeeded, formatCaps, drawOpponent, LAST } from './league.js';
+import { stakeOf, prizeOf, placeOf, reserveOf, canPlay, suggest, enter, settle, streak, winsIn, formNeeded, formatCaps, drawOpponent, drawForm, ruleOf, LAST } from './league.js';
 import { Renderer, MAX_PULL } from './render.js';
 import { capSVG, coinSVG } from './art.js';
 import { play, playHits, unlockAudio, setSound } from './audio.js';
@@ -76,7 +76,7 @@ function setup(m = mode) {
   app.innerHTML = `<section class="setup">
     <header><button class="round" data-do="${solo ? 'ladder' : 'home'}" aria-label="${t('back')}">${ic('back')}</button><h1>${t(solo ? 'lineup' : mode)}</h1></header>
     <div class="line"><canvas aria-hidden="true"></canvas><div class="sides">${solo ? '' : sideCard(1)}${sideCard(0)}</div></div>
-    ${seg('rule', RULES.map((r) => [r.id, t(r.id)]), settings.rule)}
+    ${solo ? '' : seg('rule', RULES.filter((r) => !r.liga).map((r) => [r.id, t(r.id)]), settings.rule)}
     ${seg('turnTime', TURN_SECONDS.map((s) => [s, s ? `${s} s` : t('noLimit')]), settings.turn)}
     <button class="btn main start" data-do="${solo ? 'ladder' : 'start'}">${t(solo ? 'done' : 'start')}</button></section>`;
   const canvas = $('canvas');
@@ -109,7 +109,7 @@ let league = 1, picked = 0;                             // angezeigte Liga, selb
 function rowHTML(n) {
   const open = n <= career.max, here = career.open?.n === n;
   return `<button class="rung${open ? '' : ' shut'}${n === career.max + 1 ? ' next' : ''}" role="radio" aria-checked="${n === league}" data-do="pickLeague" data-v="${n}"${open && !career.open ? '' : ' disabled'}>
-    <i>${open ? n : ic('lock')}</i><span><b>${t('league', { n })}</b><small>${here ? t('running') : t(placeOf(n))}</small></span>
+    <i>${open ? n : ic('lock')}</i><span><b>${t('league', { n })}</b><small>${here ? t('running') : `${t(placeOf(n))} · ${t(ruleOf(n))}`}</small></span>
     ${stakeOf(n) ? money(stakeOf(n)) : `<span class="money">${t('free')}</span>`}</button>`;
 }
 function promoHTML() {
@@ -163,7 +163,7 @@ function botGame() {
   if (!canPlay(career, league)) return null;
   const foe = drawOpponent(league, settings.teams[0]);
   const ok = enter(career, league, {
-    teams: [settings.teams[0], foe.team], forms: [settings.forms[0], foe.form], rule: settings.rule, turn: settings.turn,
+    teams: [settings.teams[0], foe.team], forms: [settings.forms[0], foe.form], rule: ruleOf(league), turn: settings.turn,
     brain: brainFor(foe.skill), m: null,
   });
   return ok ? career.open : null;
@@ -185,7 +185,7 @@ function start() {
     prev: null, acc: 0, last: 0, paused: false, wait: KICKOFF_WAIT, drag: null, bot: null, sec: -1, overAt: 0,
     ui: [0, 1].map((s) => { const p = $(`[data-side="${s}"]`); return { p, status: p.querySelector('.status'), score: p.querySelector('.score'), bar: p.querySelector('.bar > i'), clock: p.querySelector('.clock') }; }),
   };
-  snapshot(); layout(); hud(true); play('whistle'); if (mode === 'bot' && !m.turns && !m.shots[0]) banner(`${t('league', { n: game.n })} · ${t(placeOf(game.n))}`);
+  snapshot(); layout(); hud(true); play('whistle'); if (mode === 'bot' && !m.turns && !m.shots[0]) banner(`${t('league', { n: game.n })} · ${t(cfg.rule)}`);
   previewRO = new ResizeObserver(layout); previewRO.observe($('canvas'));
   const c = $('.match');
   c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move);
@@ -237,8 +237,10 @@ function handle(events) {
       const own = g.m.turn !== e.side;
       banner(t(own ? 'ownGoal' : 'goal'), true, e.side);
       play(isBot(e.side) ? 'sad' : 'goal'); buzz([30, 40, 60]);
+      if (mode === 'bot') g.m.formations[1] = drawForm();          // der Bot stellt sich nach jedem Tor anders auf
     }
     if (e.type === 'reset') { snapshot(); renderer.clearFx(); play('whistle'); g.wait = 0.35; }
+    if (e.type === 'back') { snapshot(); play('back'); g.wait = 0.45; }
     if (e.type === 'timeout') { banner(t('timeout')); g.drag = null; play('tick'); }
     if (e.type === 'lastShot') banner(t('lastShot'));
     if (e.type === 'golden') banner(t('golden'));
@@ -376,7 +378,7 @@ function result() {
   if (p.up || (!p.won && career.caps < reserveOf(n))) picked = 0;      // neue Liga bzw. eine leichtere vorschlagen
   if (p.up) play('rise'); else if (p.won) play('coins');
 }
-function howto() { sheet(`<h2>${t('howto')}</h2><ul>${[1, 2, 3, 4, 5, 6, 7].map((i) => `<li>${t(`how${i}`)}</li>`).join('')}</ul><button class="btn main" data-do="close">${t('close')}</button>`); }
+function howto() { sheet(`<h2>${t('howto')}</h2><ul>${[1, 2, 3, 4, 8, 5, 6, 7].map((i) => `<li>${t(`how${i}`)}</li>`).join('')}</ul><button class="btn main" data-do="close">${t('close')}</button>`); }
 function options() {
   const row = (k, opts, cur) => `<div class="seg"><h2>${t(k)}</h2><div role="radiogroup" aria-label="${t(k)}">${opts.map(([v, l]) => `<button role="radio" aria-checked="${v === cur}" data-do="opt" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div></div>`;
   const onOff = [['on', t('on')], ['off', t('off')]];

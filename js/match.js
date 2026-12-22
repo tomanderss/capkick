@@ -1,6 +1,6 @@
 // match.js — Spielregeln als reine Zustandsmaschine (kein DOM, keine Uhr).
 // Zeit läuft in Physik-Schritten (tick), damit alles reproduzierbar bleibt.
-import { W, H, DT, V_MAX, makeBody, makeWorld, step, atRest } from './physics.js';
+import { W, H, DT, V_MAX, makeBody, makeWorld, step, atRest, clearGoals } from './physics.js';
 import { formationById } from './config.js';
 
 const GOAL_PAUSE = Math.round(1.9 / DT);   // Jubel nach einem Tor
@@ -9,7 +9,8 @@ const ROLL_MAX = Math.round(14 / DT);      // Notbremse, falls etwas nie zur Ruh
 export function kickoffBodies(formations) {
   const bodies = [makeBody(0, -1, W / 2, H / 2)];
   for (const side of [0, 1]) {
-    formationById(formations[side]).pos.forEach(([x, y], i) => {
+    const f = formations[side];                       // Name einer Formation oder eigene Punkte
+    (Array.isArray(f) ? f : formationById(f).pos).forEach(([x, y], i) => {
       const px = side === 0 ? x * W : (1 - x) * W;
       const py = side === 0 ? H - (y * H) / 2 : (y * H) / 2;
       bodies.push(makeBody(1 + side * 5 + i, side, Math.round(px), Math.round(py)));
@@ -86,6 +87,7 @@ export function tick(m, events = []) {
       m.phase = 'goal'; m.pause = GOAL_PAUSE;
     } else if (atRest(m.world) || m.rollTicks > ROLL_MAX) {
       for (const b of m.world.bodies) { b.vx = 0; b.vy = 0; b.w = 0; }
+      clearGoals(m.world, events);
       endTurn(m, events, 1 - m.turn);
     }
   } else if (m.phase === 'goal') {

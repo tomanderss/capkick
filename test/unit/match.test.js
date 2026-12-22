@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, flick, tick, kickoffBodies } from '../../js/match.js';
-import { W, H, DT, R_DISC, R_BALL, V_MAX } from '../../js/physics.js';
+import { W, H, DT, R_DISC, R_BALL, V_MAX, BACK_Y, clearGoals, atRest } from '../../js/physics.js';
 import { FORMATIONS, TEAMS, RULES, kitsFor, colorDistance, ruleById } from '../../js/config.js';
 
 const run = (m, n, ev = []) => { for (let i = 0; i < n; i++) tick(m, ev); return ev; };
@@ -92,5 +92,33 @@ test('3 Minuten: Führung nach dem letzten Schuss gewinnt', () => {
   const m = createMatch({ rule: ruleById('t3'), turnSeconds: 15 });
   m.score = [1, 0]; m.clockLeft = 3; run(m, 5); assert.equal(m.lastShot, true);
   until(m, (x) => x.phase === 'over'); assert.equal(m.winner, 0);
-  assert.equal(RULES.length, 4); assert.ok(R_BALL < R_DISC);
+  assert.equal(RULES.filter((r) => !r.liga).length, 4); assert.ok(R_BALL < R_DISC);
+});
+
+test('Korken im Tor kommen nach dem Zug auf die dritte Rasenbahn davor, seitlich wie sie lagen', () => {
+  for (const [side, id] of [[0, 1], [1, 6]]) for (const top of [true, false]) {
+    const spot = {};
+    for (const x of [263, 350, 437]) {
+      const m = createMatch({ rule: ruleById('g2'), kickoff: side }), b = m.world.bodies;
+      b.forEach((o, i) => { if (i) { o.x = 40; o.y = 100 + i * 85; } else { o.x = 640; o.y = 550; } });
+      const d = b[id]; d.x = x; d.y = top ? 60 : H - 60;
+      flick(m, id, 0, top ? -500 : 500);
+      const ev = until(m, (o) => o.phase === 'aim'), e = ev.find((o) => o.type === 'back');
+      assert.ok(e && e.id === id, 'kommt zurück'); assert.ok(ev.indexOf(e) < ev.findIndex((o) => o.type === 'turn'), 'noch vor dem nächsten Zug');
+      assert.ok(Math.abs((top ? d.y : H - d.y) - BACK_Y) < H / 20, `Höhe ${d.y}`); spot[x] = d.x;
+    }
+    assert.ok(spot[263] < 227 && spot[437] > 473 && Math.abs(spot[350] - 350) < 5, JSON.stringify(spot));
+  }
+});
+
+test('zurückgesetzt wird nur auf freie Plätze, auch bei vollem Tor; wer vor der Linie liegt, bleibt', () => {
+  const m = createMatch({ rule: ruleById('g2') }), b = m.world.bodies;
+  b[0].x = 350; b[0].y = 275;
+  [[263, -20], [337, -22], [411, -21], [300, 30], [380, 32]].forEach(([x, y], i) => { b[1 + i].x = x; b[1 + i].y = y; });
+  [[160, 275], [240, 275], [420, 275], [500, 275], [350, R_DISC]].forEach(([x, y], i) => { b[6 + i].x = x; b[6 + i].y = y; });
+  const ev = clearGoals(m.world);
+  assert.deepEqual(ev.map((e) => e.id), [1, 2, 3, 4, 5]); assert.deepEqual([b[10].x, b[10].y], [350, R_DISC]);
+  for (const o of b) assert.ok(o.y >= o.r && o.x >= o.r && o.x <= W - o.r);
+  for (let i = 0; i < 11; i++) for (let j = i + 1; j < 11; j++) assert.ok(Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) >= b[i].r + b[j].r, `${i}/${j}`);
+  assert.ok(atRest(m.world)); assert.equal(clearGoals(m.world).length, 0);
 });
