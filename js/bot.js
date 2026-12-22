@@ -20,7 +20,7 @@ export function brainFor(skill, rng = Math.random) {
     sure: Math.round(5 * over(s, 0.3)),                    // spielt sichere statt glücklicher Schüsse
     reply: Math.round(8 * over(s, 0.4)),                   // denkt an die Antwort des Gegners
     refine: Math.round(70 * over(s, 0.55)),                // feilt an seinen besten Ideen
-    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2, push: Math.min(1, 0.2 + s * 1.8),   // ganz unten stupst er den Ball nur an
+    risk: 0.7 + rng() * 0.6, hit: 0.9 + rng() * 0.2, push: Math.min(1, 0.2 + s * 1.8), busy: Math.min(1, 0.15 + s * 1.7),   // ganz unten stupst er den Ball nur an
   };
 }
 
@@ -186,6 +186,7 @@ export function* thinkPlan(world, side, brain, moves, rng = Math.random) {
   if (moves < 2) return out;
   const ball = ballOf(world), own = goalY(1 - side), tries = Math.max(3, Math.round(brain.shots / 9));
   for (const d of world.bodies.filter((b) => b.side === side && b.id !== out[0].id).sort(() => rng() - 0.5)) {
+    if (rng() > brain.busy) continue;                     // schwache Bots vergessen die meisten Korken
     const ideas = [null];                                 // stehen bleiben ist auch eine Idee
     for (let i = 0; i < tries; i++) {
       const back = rng() < 0.35, tx = back ? GX0 + rng() * (GX1 - GX0) : ball.x + (rng() - 0.5) * 160, ty = back ? own + (own ? -1 : 1) * 110 : ball.y + (rng() - 0.5) * 160;

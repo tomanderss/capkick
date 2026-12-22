@@ -78,7 +78,7 @@ const times = (list) => list.map((s) => [s, s ? `${s} s` : t('noLimit')]);
 function setup(m = mode) {
   screen = 'setup'; mode = m; stop(); cfg = settings;
   const solo = mode === 'bot';
-  app.innerHTML = `<section class="setup">
+  app.innerHTML = `<section class="setup${mindOf() ? ' mind' : ''}">
     <header><button class="round" data-do="${solo ? 'ladder' : 'home'}" aria-label="${t('back')}">${ic('back')}</button><h1>${t(solo ? 'lineup' : mode)}</h1>${mindOf() ? `<span class="tag">${t('mind')}</span>` : ''}</header>
     <div class="line"><canvas aria-hidden="true"></canvas><div class="sides">${solo ? '' : sideCard(1)}${sideCard(0)}</div></div>
     ${solo ? '' : seg('rule', RULES.filter((r) => !r.liga).map((r) => [r.id, t(r.id)]), settings.rule)}
@@ -379,7 +379,7 @@ function up(e) {
   if (!g?.drag || e.pointerId !== g.drag.pid) return;
   move(e);
   const a = aimOf(g.drag); g.drag = null;
-  if (g.m.mind) { plan(g.m, planner(), a.id, a.ux * a.p * V_MAX, a.uy * a.p * V_MAX); play('tap'); keep(); return; }      // kein Zug = Pfeil löschen
+  if (g.m.mind) { plan(g.m, planner(), a.id, a.ux * a.p * V_MAX, a.uy * a.p * V_MAX); play('tap'); keep(); hud(); return; }      // kein Zug = Pfeil löschen
   if (a.p > 0) shoot(a.id, a.ux * a.p * V_MAX, a.uy * a.p * V_MAX, a.p);
 }
 function cancel(e) { if (g?.drag && e.pointerId === g.drag.pid) g.drag = null; }
